@@ -23,7 +23,7 @@ Program işi üç aşamada, soldan sağa yürütür:
 ### Sürekli görünen rapor
 - Pencere üç bölümlüdür (Sürücüler · Programlar · Windows Update). Çalışan bölüm mavi çerçeveyle belli olur.
 - Her bölüm ne kurduğunu tek tek listeler: ✓ kuruldu, ✗ hata.
-- Bu liste yeniden başlatmalardan sonra da durur. En sona kadar, programın baştan beri ne yaptığını görürsün.
+- Bu liste yeniden başlatmalardan sonra da durur.
 - Alt kısımda anlık durum ve ilerleme çubuğu vardır.
 
 ### Kurulan programlar
