@@ -13,12 +13,12 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("DosbilFS")]
-[assembly: AssemblyProduct("DosbilFS")]
+[assembly: AssemblyTitle("FSV2")]
+[assembly: AssemblyProduct("FSV2")]
 [assembly: AssemblyCompany("Önsel Özden")]
 [assembly: AssemblyCopyright("Hazırlayan: Önsel Özden")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyFileVersion("2.1.0.0")]
 
 static class Program
 {
@@ -31,11 +31,11 @@ static class Program
         if (!YoneticiMi())
         {
             try { Process.Start(new ProcessStartInfo(Application.ExecutablePath, Devam ? "/devam" : "") { UseShellExecute = true, Verb = "runas" }); }
-            catch { MessageBox.Show("Program yönetici izniyle çalışmalı.", "DosbilFS", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            catch { MessageBox.Show("Program yönetici izniyle çalışmalı.", "FSV2", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
             return;
         }
         bool yeni;
-        using (var m = new Mutex(true, "Global\\DosbilFS_v2", out yeni))
+        using (var m = new Mutex(true, "Global\\FSV2_v2", out yeni))
         {
             if (!yeni) return;
             try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)12288; }
@@ -78,7 +78,7 @@ static class Logo
 
 static class Ayar
 {
-    const string Yol = @"Software\DosbilFS";
+    const string Yol = @"Software\FSV2";
     public static string Oku(string ad, string vars)
     {
         try { using (var k = Registry.CurrentUser.OpenSubKey(Yol)) { if (k != null) { var v = k.GetValue(ad) as string; if (v != null) return v; } } } catch { }
@@ -90,10 +90,10 @@ static class Ayar
 // Yeniden başlatmalar arasında kalınan yer (HKLM)
 static class Durum
 {
-    const string Yol = @"SOFTWARE\DosbilFS";
-    public const string Gorev = "DosbilFS";
-    public static string Klasor { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "DosbilFS"); } }
-    public static string Exe { get { return Path.Combine(Klasor, "DosbilFS.exe"); } }
+    const string Yol = @"SOFTWARE\FSV2";
+    public const string Gorev = "FSV2";
+    public static string Klasor { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FSV2"); } }
+    public static string Exe { get { return Path.Combine(Klasor, "FSV2.exe"); } }
 
     public static string Oku(string ad)
     {
@@ -103,27 +103,88 @@ static class Durum
     public static void Yaz(string ad, string deger) { using (var k = Registry.LocalMachine.CreateSubKey(Yol)) k.SetValue(ad, deger); }
     public static void Temizle() { try { Registry.LocalMachine.DeleteSubKeyTree(Yol, false); } catch { } }
 
-    static int Komut(string dosya, string arg)
+    static string X(string s) { return System.Security.SecurityElement.Escape(s); }
+
+    static object GorevKlasoru()
     {
-        var psi = new ProcessStartInfo(dosya, arg) { UseShellExecute = false, CreateNoWindow = true };
-        using (var p = Process.Start(psi)) { p.WaitForExit(); return p.ExitCode; }
+        object s = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true));
+        s.GetType().InvokeMember("Connect", BindingFlags.InvokeMethod, null, s, new object[0]);
+        return s.GetType().InvokeMember("GetFolder", BindingFlags.InvokeMethod, null, s, new object[] { "\\" });
     }
 
-    // Exe'yi sabit yere kopyala, oturum açılışında yönetici olarak çalışacak görev oluştur
+    // Exe'yi sabit yere kopyala, oturum acilisinda yonetici olarak devam edecek gorevi kaydet (Gorev Zamanlayici COM)
     public static void GorevKur()
     {
         Directory.CreateDirectory(Klasor);
         if (!string.Equals(Path.GetFullPath(Application.ExecutablePath), Path.GetFullPath(Exe), StringComparison.OrdinalIgnoreCase))
             File.Copy(Application.ExecutablePath, Exe, true);
-        string kullanici = Environment.UserDomainName + "\\" + Environment.UserName;
-        int kod = Komut("schtasks.exe", "/create /tn \"" + Gorev + "\" /tr \"\\\"" + Exe + "\\\" /devam\" /sc onlogon /rl highest /it /ru \"" + kullanici + "\" /f");
-        if (kod != 0) throw new Exception("Otomatik devam görevi oluşturulamadı (" + kod + ")");
+        string kullanici = WindowsIdentity.GetCurrent().Name;
+        string xml =
+            "<?xml version=\"1.0\" encoding=\"UTF-16\"?>" +
+            "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">" +
+            "<RegistrationInfo><Author>Onsel Ozden</Author><Description>FSV2 kuruluma yeniden baslatmadan sonra devam eder. Is bitince kendini siler.</Description></RegistrationInfo>" +
+            "<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>" + X(kullanici) + "</UserId></LogonTrigger></Triggers>" +
+            "<Principals><Principal id=\"Author\"><UserId>" + X(kullanici) + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>" +
+            "<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Enabled>true</Enabled></Settings>" +
+            "<Actions Context=\"Author\"><Exec><Command>" + X(Exe) + "</Command><Arguments>/devam</Arguments></Exec></Actions>" +
+            "</Task>";
+        try
+        {
+            object f = GorevKlasoru();
+            f.GetType().InvokeMember("RegisterTask", BindingFlags.InvokeMethod, null, f, new object[] { Gorev, xml, 6, null, null, 3, null }); // 6=CREATE_OR_UPDATE, 3=INTERACTIVE_TOKEN
+        }
+        catch (Exception ex)
+        {
+            var ie = ex is TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;
+            throw new Exception("Otomatik devam gorevi olusturulamadi: " + ie.Message);
+        }
     }
 
-    public static void GorevSil() { try { Komut("schtasks.exe", "/delete /tn \"" + Gorev + "\" /f"); } catch { } }
+    public static void GorevSil()
+    {
+        try { object f = GorevKlasoru(); f.GetType().InvokeMember("DeleteTask", BindingFlags.InvokeMethod, null, f, new object[] { Gorev, 0 }); } catch { }
+    }
 
-    public static void YenidenBaslat(int sn) { Komut("shutdown.exe", "/r /t " + sn + " /c \"DosbilFS kuruluma devam etmek için yeniden başlatıyor.\""); }
-    public static void Iptal() { try { Komut("shutdown.exe", "/a"); } catch { } }
+    // ---- Yeniden baslatma: Windows API ----
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    struct TokPriv { public int Count; public long Luid; public int Attr; }
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr h, int acc, out IntPtr tok);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool LookupPrivilegeValue(string host, string name, ref long luid);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr tok, bool dis, ref TokPriv yeni, int len, IntPtr prev, IntPtr relen);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool InitiateSystemShutdownEx(string makine, string mesaj, uint sn, bool zorla, bool yeniden, uint neden);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool AbortSystemShutdown(string makine);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+
+    static void KapatmaYetkisi()
+    {
+        IntPtr tok;
+        if (!OpenProcessToken(GetCurrentProcess(), 0x0020 | 0x0008, out tok)) return;
+        var tp = new TokPriv { Count = 1, Attr = 2 };
+        LookupPrivilegeValue(null, "SeShutdownPrivilege", ref tp.Luid);
+        AdjustTokenPrivileges(tok, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    public static void YenidenBaslat(int sn)
+    {
+        KapatmaYetkisi();
+        if (!InitiateSystemShutdownEx(null, "FSV2 kuruluma devam etmek icin yeniden baslatiyor.", (uint)sn, true, true, 0x80040002))
+            throw new Exception("Yeniden baslatilamadi (" + Marshal.GetLastWin32Error() + ")");
+    }
+
+    public static void Iptal() { try { KapatmaYetkisi(); AbortSystemShutdown(null); } catch { } }
+
+    // ---- Klasoru sil (calisan exe'yi yeniden baslatmada temizle) ----
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool MoveFileEx(string eski, string yeni, int bayrak);
+    public static void KlasoruSil()
+    {
+        try { if (Directory.Exists(Klasor)) Directory.Delete(Klasor, true); return; } catch { }
+        try
+        {
+            foreach (var f in Directory.GetFiles(Klasor)) { try { File.Delete(f); } catch { MoveFileEx(f, null, 4); } } // 4=DELAY_UNTIL_REBOOT
+            MoveFileEx(Klasor, null, 4);
+        }
+        catch { }
+    }
 }
 
 // Windows Update Agent (COM)
@@ -143,7 +204,7 @@ static class WU
     {
         var r = new Sonuc();
         object oturum = Yeni("Microsoft.Update.Session");
-        try { Ver(oturum, "ClientApplicationID", "DosbilFS"); } catch { }
+        try { Ver(oturum, "ClientApplicationID", "FSV2"); } catch { }
         object arayici = Cagir(oturum, "CreateUpdateSearcher");
         try { Ver(arayici, "ServerSelection", 2); Ver(arayici, "Online", true); } catch { }
         durum("Aranıyor (birkaç dakika sürebilir)..."); yuzde(-1);
@@ -469,7 +530,7 @@ class AnaForm : Form
 
     public AnaForm()
     {
-        Text = "DosbilFS v2 - Önsel";
+        Text = "FSV2 - Önsel";
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -489,7 +550,7 @@ class AnaForm : Form
         const int W = 980, BW = 316, GAP = 16, BH = 380;
         int y0 = 30;
         Controls.Add(new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Location = new Point(20, y0 + 4), Size = new Size(40, 40) });
-        lblBaslik = new Label { Text = "DosbilFS", Font = new Font("Segoe UI", 14f, FontStyle.Bold), Location = new Point(68, y0 + 2), AutoSize = true };
+        lblBaslik = new Label { Text = "FSV2", Font = new Font("Segoe UI", 14f, FontStyle.Bold), Location = new Point(68, y0 + 2), AutoSize = true };
         lblAlt = new Label { Text = "Sürücü → Program → Windows Update. Yeniden başlatmaları kendisi yapar, kaldığı yerden devam eder.", Font = new Font("Segoe UI", 8.5f), Location = new Point(70, y0 + 28), AutoSize = true };
         Controls.Add(lblBaslik); Controls.Add(lblAlt);
         Controls.Add(new Label { Text = "Önsel", Font = new Font("Segoe UI", 9f, FontStyle.Bold), Location = new Point(W - 130, y0 + 6), Size = new Size(110, 20), TextAlign = ContentAlignment.MiddleRight, Tag = "soluk" });
@@ -707,7 +768,7 @@ class AnaForm : Form
             if (secili.Count > 0)
             {
                 UI(() => BolumDurum(b2, "Sürüyor...", "aktif"));
-                string klasor = Path.Combine(Path.GetTempPath(), "DosbilFS");
+                string klasor = Path.Combine(Path.GetTempPath(), "FSV2");
                 try { Directory.CreateDirectory(klasor); } catch { }
                 var bitenler = Rapor.Oku(2);
                 int ok = 0;
@@ -861,13 +922,7 @@ class AnaForm : Form
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
-        // İş bittiyse ProgramData'daki kopya ve raporları temizle
-        if (Durum.Oku("Asama") == null && Directory.Exists(Durum.Klasor))
-        {
-            if (string.Equals(Path.GetFullPath(Application.ExecutablePath), Path.GetFullPath(Durum.Exe), StringComparison.OrdinalIgnoreCase))
-            { try { Process.Start(new ProcessStartInfo("cmd.exe", "/c ping 127.0.0.1 -n 3 >nul & rmdir /s /q \"" + Durum.Klasor + "\"") { CreateNoWindow = true, UseShellExecute = false }); } catch { } }
-            else { try { Directory.Delete(Durum.Klasor, true); } catch { } }
-        }
+        if (Durum.Oku("Asama") == null) Durum.KlasoruSil();
         base.OnFormClosed(e);
     }
 
@@ -956,8 +1011,8 @@ class HakkindaForm : Form
         BackColor = t.Zemin;
         var ik = Logo.Ikon(); if (ik != null) Icon = ik;
         var pb = new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(80, 80), Location = new Point(130, 20) };
-        var ad = new Label { Text = "DosbilFS", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 108), Size = new Size(340, 28) };
-        var sur = new Label { Text = "Sürüm 2.0", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
+        var ad = new Label { Text = "FSV2", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 108), Size = new Size(340, 28) };
+        var sur = new Label { Text = "Sürüm 2.1", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
         var haz = new Label { Text = "Hazırlayan: Önsel Özden", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 166), Size = new Size(340, 24) };
         var tamam = new Button { Text = "Tamam", DialogResult = DialogResult.OK, Size = new Size(100, 32), Location = new Point(120, 210), FlatStyle = FlatStyle.Flat, BackColor = t.Vurgu, ForeColor = Color.White };
         tamam.FlatAppearance.BorderSize = 0;
