@@ -1,44 +1,26 @@
-# Format Sonrası Kurulum (FS Kurulum)
+# DosbilFS v2
 
-Format sonrası temel programları tek tıkla, sorusuz ve sessiz kuran küçük bir Windows programı.
+Format sonrası tek tık: sürücüler, programlar ve Windows güncellemeleri. Yeniden başlatmaları kendisi yapar, kaldığı yerden devam eder.
 
-Listeden programları seç, **Kur**'a bas. Her program internetten son sürümüyle indirilir ve arka planda kurulur; ileri-ileri yok.
+## Akış
 
-## Kurulan programlar
+1. Windows Update'ten eksik sürücüler → yeniden başlat, yeni sürücü kalmayana kadar tekrar (en fazla 5 tur)
+2. Programlar: Chrome, WinRAR, Office 365, Dosbil Destek, Java (varsayılan işaretsiz) → yeniden başlat
+3. Windows güncellemeleri → yeniden başlat, yeni güncelleme kalmayana kadar tekrar (en fazla 5 tur)
 
-- Google Chrome (kurumsal MSI)
-- WinRAR (Türkçe, son sürüm rarlab.com'dan)
-- Microsoft 365 (Office) – Office Deployment Tool ile, Türkçe
-- Dosbil Destek (uzaktan destek)
-- Java 8 (varsayılan işaretsiz)
+Yeniden başlatmadan sonra oturum açılınca program kendiliğinden açılır ve devam eder (zamanlanmış görev "DosbilFS"). İş bitince görev ve geçici dosyalar silinir.
 
-## Özellikler
-
-- Tek dosya, kurulum gerektirmez (~50 KB)
-- Satır satır durum ve ilerleme çubukları
-- Beyaz / siyah tema
-- Yönetici izniyle çalışır (UAC)
+Pencere 3 bölümlüdür (Sürücüler · Programlar · Windows Update); her bölümde kurulanların raporu yeniden başlatmalardan sonra da durur. 1366x768 ekrana sığar.
 
 ## İndirme
 
-[Releases](../../releases) sayfasından `FS-Kurulum.exe`'yi indir.
+[Releases](../../releases) sayfasından `DosbilFS.exe`. Eski sürüm (v1, FS-Kurulum.exe) de Releases'te duruyor. Yönetici olarak çalışır.
 
-Program imzasız olduğu için Windows "Bilinmeyen yayımcı" uyarısı verebilir: **Ek bilgi → Yine de çalıştır**.
-
-## Derleme
-
-Windows (.NET Framework csc):
-
-```
-rc assets\app.rc
-C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /codepage:65001 /win32res:assets\app.res /resource:assets\logo96.png,logo96.png /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:FS-Kurulum.exe src\FSKurulum.cs
-```
-
-Linux (Mono + mingw windres):
+## Derleme (Linux)
 
 ```
 cd assets && x86_64-w64-mingw32-windres --preprocessor=cat -c 1254 -i app.rc -O res -o app.res && cd ..
-mcs -target:winexe -codepage:utf8 -win32res:assets/app.res -resource:assets/logo96.png,logo96.png -r:System.Windows.Forms.dll -r:System.Drawing.dll -out:FS-Kurulum.exe src/FSKurulum.cs
+mcs -target:winexe -codepage:utf8 -win32res:assets/app.res -resource:assets/logo96.png,logo96.png -r:System.Windows.Forms.dll -r:System.Drawing.dll -out:DosbilFS.exe src/DosbilFS.cs
 ```
 
 ## Hazırlayan

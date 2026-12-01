@@ -16,23 +16,23 @@ jobs:
 
       - name: Exe derle
         run: |
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /win32icon:assets\logo.ico /win32manifest:assets\app.manifest /resource:assets\logo96.png,logo96.png /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:FS-Kurulum.exe src\FSKurulum.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /win32icon:assets\logo.ico /win32manifest:assets\app.manifest /resource:assets\logo96.png,logo96.png /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:DosbilFS.exe src\DosbilFS.cs
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          Compress-Archive -Path FS-Kurulum.exe -DestinationPath FS-Kurulum.zip -Force
+          Compress-Archive -Path DosbilFS.exe -DestinationPath DosbilFS.zip -Force
 
       - uses: actions/upload-artifact@v4
         with:
-          name: FS-Kurulum
-          path: FS-Kurulum.exe
+          name: DosbilFS
+          path: DosbilFS.exe
 
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v1.0 *> $null
+          gh release view v2.0 *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload v1.0 FS-Kurulum.zip FS-Kurulum.exe --clobber
+            gh release upload v2.0 DosbilFS.zip DosbilFS.exe --clobber
           } else {
-            gh release create v1.0 FS-Kurulum.zip FS-Kurulum.exe -t "Format Sonrası Kurulum v1.0" -n "FS-Kurulum.exe'yi indirip yönetici olarak çalıştırın."
+            gh release create v2.0 DosbilFS.zip DosbilFS.exe -t "DosbilFS v2.0" -n "DosbilFS.exe'yi indirip yönetici olarak çalıştırın."
           }
           exit 0
