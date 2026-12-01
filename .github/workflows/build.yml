@@ -29,6 +29,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh release delete v2.0 --yes --cleanup-tag *> $null
           gh release delete v2.1 --yes --cleanup-tag *> $null
           gh release create v2.1 FS2.zip FS2.exe -t "FS2 v2.1" -n "FS2.exe'yi indirip yonetici olarak calistirin."
           exit 0
