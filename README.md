@@ -1,4 +1,4 @@
-# FSV2 (v2.1)
+# FS2 (v2.1)
 
 Format sonrası tek tık: sürücüler, programlar ve Windows güncellemeleri. Yeniden başlatmaları kendisi yapar, kaldığı yerden devam eder.
 
@@ -8,19 +8,19 @@ Format sonrası tek tık: sürücüler, programlar ve Windows güncellemeleri. Y
 2. Programlar: Chrome, WinRAR, Office 365, Dosbil Destek, Java (varsayılan işaretsiz) → yeniden başlat
 3. Windows güncellemeleri → yeniden başlat, yeni güncelleme kalmayana kadar tekrar (en fazla 5 tur)
 
-Yeniden başlatmadan sonra oturum açılınca program kendiliğinden açılır ve devam eder (zamanlanmış görev "FSV2"). İş bitince görev ve geçici dosyalar silinir.
+Yeniden başlatmadan sonra oturum açılınca program kendiliğinden açılır ve devam eder (zamanlanmış görev "FS2"). İş bitince görev ve geçici dosyalar silinir.
 
 Pencere 3 bölümlüdür (Sürücüler · Programlar · Windows Update); her bölümde kurulanların raporu yeniden başlatmalardan sonra da durur. 1366x768 ekrana sığar.
 
 ## İndirme
 
-[Releases](../../releases) sayfasından `FSV2.exe`. Eski sürüm (v1, FS-Kurulum.exe) de Releases'te duruyor. Yönetici olarak çalışır.
+[Releases](../../releases) sayfasından `FS2.exe`. Eski sürüm (v1, FS-Kurulum.exe) de Releases'te duruyor. Yönetici olarak çalışır.
 
 ## Derleme (Linux)
 
 ```
 cd assets && x86_64-w64-mingw32-windres --preprocessor=cat -c 1254 -i app.rc -O res -o app.res && cd ..
-mcs -target:winexe -codepage:utf8 -win32res:assets/app.res -resource:assets/logo96.png,logo96.png -r:System.Windows.Forms.dll -r:System.Drawing.dll -out:FSV2.exe src/FSV2.cs
+mcs -target:winexe -codepage:utf8 -win32res:assets/app.res -resource:assets/logo96.png,logo96.png -r:System.Windows.Forms.dll -r:System.Drawing.dll -out:FS2.exe src/FS2.cs
 ```
 
 ## Hazırlayan

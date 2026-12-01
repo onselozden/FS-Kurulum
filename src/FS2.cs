@@ -13,8 +13,8 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("FSV2")]
-[assembly: AssemblyProduct("FSV2")]
+[assembly: AssemblyTitle("FS2")]
+[assembly: AssemblyProduct("FS2")]
 [assembly: AssemblyCompany("Önsel Özden")]
 [assembly: AssemblyCopyright("Hazırlayan: Önsel Özden")]
 [assembly: AssemblyVersion("2.1.0.0")]
@@ -31,11 +31,11 @@ static class Program
         if (!YoneticiMi())
         {
             try { Process.Start(new ProcessStartInfo(Application.ExecutablePath, Devam ? "/devam" : "") { UseShellExecute = true, Verb = "runas" }); }
-            catch { MessageBox.Show("Program yönetici izniyle çalışmalı.", "FSV2", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            catch { MessageBox.Show("Program yönetici izniyle çalışmalı.", "FS2", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
             return;
         }
         bool yeni;
-        using (var m = new Mutex(true, "Global\\FSV2_v2", out yeni))
+        using (var m = new Mutex(true, "Global\\FS2_v2", out yeni))
         {
             if (!yeni) return;
             try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)12288; }
@@ -78,7 +78,7 @@ static class Logo
 
 static class Ayar
 {
-    const string Yol = @"Software\FSV2";
+    const string Yol = @"Software\FS2";
     public static string Oku(string ad, string vars)
     {
         try { using (var k = Registry.CurrentUser.OpenSubKey(Yol)) { if (k != null) { var v = k.GetValue(ad) as string; if (v != null) return v; } } } catch { }
@@ -90,10 +90,10 @@ static class Ayar
 // Yeniden başlatmalar arasında kalınan yer (HKLM)
 static class Durum
 {
-    const string Yol = @"SOFTWARE\FSV2";
-    public const string Gorev = "FSV2";
-    public static string Klasor { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FSV2"); } }
-    public static string Exe { get { return Path.Combine(Klasor, "FSV2.exe"); } }
+    const string Yol = @"SOFTWARE\FS2";
+    public const string Gorev = "FS2";
+    public static string Klasor { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FS2"); } }
+    public static string Exe { get { return Path.Combine(Klasor, "FS2.exe"); } }
 
     public static string Oku(string ad)
     {
@@ -122,7 +122,7 @@ static class Durum
         string xml =
             "<?xml version=\"1.0\" encoding=\"UTF-16\"?>" +
             "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">" +
-            "<RegistrationInfo><Author>Onsel Ozden</Author><Description>FSV2 kuruluma yeniden baslatmadan sonra devam eder. Is bitince kendini siler.</Description></RegistrationInfo>" +
+            "<RegistrationInfo><Author>Onsel Ozden</Author><Description>FS2 kuruluma yeniden baslatmadan sonra devam eder. Is bitince kendini siler.</Description></RegistrationInfo>" +
             "<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>" + X(kullanici) + "</UserId></LogonTrigger></Triggers>" +
             "<Principals><Principal id=\"Author\"><UserId>" + X(kullanici) + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>" +
             "<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Enabled>true</Enabled></Settings>" +
@@ -167,7 +167,7 @@ static class Durum
     public static void YenidenBaslat(int sn)
     {
         KapatmaYetkisi();
-        if (!InitiateSystemShutdownEx(null, "FSV2 kuruluma devam etmek icin yeniden baslatiyor.", (uint)sn, true, true, 0x80040002))
+        if (!InitiateSystemShutdownEx(null, "FS2 kuruluma devam etmek icin yeniden baslatiyor.", (uint)sn, true, true, 0x80040002))
             throw new Exception("Yeniden baslatilamadi (" + Marshal.GetLastWin32Error() + ")");
     }
 
@@ -204,7 +204,7 @@ static class WU
     {
         var r = new Sonuc();
         object oturum = Yeni("Microsoft.Update.Session");
-        try { Ver(oturum, "ClientApplicationID", "FSV2"); } catch { }
+        try { Ver(oturum, "ClientApplicationID", "FS2"); } catch { }
         object arayici = Cagir(oturum, "CreateUpdateSearcher");
         try { Ver(arayici, "ServerSelection", 2); Ver(arayici, "Online", true); } catch { }
         durum("Aranıyor (birkaç dakika sürebilir)..."); yuzde(-1);
@@ -530,7 +530,7 @@ class AnaForm : Form
 
     public AnaForm()
     {
-        Text = "FSV2 - Önsel";
+        Text = "FS2 - Önsel";
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -550,7 +550,7 @@ class AnaForm : Form
         const int W = 980, BW = 316, GAP = 16, BH = 380;
         int y0 = 30;
         Controls.Add(new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Location = new Point(20, y0 + 4), Size = new Size(40, 40) });
-        lblBaslik = new Label { Text = "FSV2", Font = new Font("Segoe UI", 14f, FontStyle.Bold), Location = new Point(68, y0 + 2), AutoSize = true };
+        lblBaslik = new Label { Text = "FS2", Font = new Font("Segoe UI", 14f, FontStyle.Bold), Location = new Point(68, y0 + 2), AutoSize = true };
         lblAlt = new Label { Text = "Sürücü → Program → Windows Update. Yeniden başlatmaları kendisi yapar, kaldığı yerden devam eder.", Font = new Font("Segoe UI", 8.5f), Location = new Point(70, y0 + 28), AutoSize = true };
         Controls.Add(lblBaslik); Controls.Add(lblAlt);
         Controls.Add(new Label { Text = "Önsel", Font = new Font("Segoe UI", 9f, FontStyle.Bold), Location = new Point(W - 130, y0 + 6), Size = new Size(110, 20), TextAlign = ContentAlignment.MiddleRight, Tag = "soluk" });
@@ -768,7 +768,7 @@ class AnaForm : Form
             if (secili.Count > 0)
             {
                 UI(() => BolumDurum(b2, "Sürüyor...", "aktif"));
-                string klasor = Path.Combine(Path.GetTempPath(), "FSV2");
+                string klasor = Path.Combine(Path.GetTempPath(), "FS2");
                 try { Directory.CreateDirectory(klasor); } catch { }
                 var bitenler = Rapor.Oku(2);
                 int ok = 0;
@@ -1011,7 +1011,7 @@ class HakkindaForm : Form
         BackColor = t.Zemin;
         var ik = Logo.Ikon(); if (ik != null) Icon = ik;
         var pb = new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(80, 80), Location = new Point(130, 20) };
-        var ad = new Label { Text = "FSV2", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 108), Size = new Size(340, 28) };
+        var ad = new Label { Text = "FS2", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 108), Size = new Size(340, 28) };
         var sur = new Label { Text = "Sürüm 2.1", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
         var haz = new Label { Text = "Hazırlayan: Önsel Özden", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 166), Size = new Size(340, 24) };
         var tamam = new Button { Text = "Tamam", DialogResult = DialogResult.OK, Size = new Size(100, 32), Location = new Point(120, 210), FlatStyle = FlatStyle.Flat, BackColor = t.Vurgu, ForeColor = Color.White };

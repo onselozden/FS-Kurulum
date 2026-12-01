@@ -8,13 +8,13 @@ BEGIN
   BEGIN
     BLOCK "041F04B0"
     BEGIN
-      VALUE "FileDescription", "FSV2"
-      VALUE "ProductName", "FSV2"
+      VALUE "FileDescription", "FS2"
+      VALUE "ProductName", "FS2"
       VALUE "CompanyName", "\326nsel \326zden"
       VALUE "LegalCopyright", "Haz\375rlayan: \326nsel \326zden"
       VALUE "FileVersion", "2.1.0.0"
       VALUE "ProductVersion", "2.1.0.0"
-      VALUE "OriginalFilename", "FSV2.exe"
+      VALUE "OriginalFilename", "FS2.exe"
     END
   END
   BLOCK "VarFileInfo"

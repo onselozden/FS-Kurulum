@@ -16,23 +16,19 @@ jobs:
 
       - name: Exe derle
         run: |
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /win32icon:assets\logo.ico /win32manifest:assets\app.manifest /resource:assets\logo96.png,logo96.png /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:FSV2.exe src\FSV2.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /win32icon:assets\logo.ico /win32manifest:assets\app.manifest /resource:assets\logo96.png,logo96.png /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:FS2.exe src\FS2.cs
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          Compress-Archive -Path FSV2.exe -DestinationPath FSV2.zip -Force
+          Compress-Archive -Path FS2.exe -DestinationPath FS2.zip -Force
 
       - uses: actions/upload-artifact@v4
         with:
-          name: FSV2
-          path: FSV2.exe
+          name: FS2
+          path: FS2.exe
 
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v2.1 *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload v2.1 FSV2.zip FSV2.exe --clobber
-          } else {
-            gh release create v2.1 FSV2.zip FSV2.exe -t "FSV2 v2.1" -n "FSV2.exe'yi indirip yönetici olarak çalıştırın."
-          }
+          gh release delete v2.1 --yes --cleanup-tag *> $null
+          gh release create v2.1 FS2.zip FS2.exe -t "FS2 v2.1" -n "FS2.exe'yi indirip yonetici olarak calistirin."
           exit 0
