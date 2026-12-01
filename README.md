@@ -1,24 +1,24 @@
 # FS2 (v2.1)
 
-Format sonrası bir bilgisayarı tek tıkla kullanıma hazır hale getiren Windows programı. Sürücüleri, temel programları ve Windows güncellemelerini sırayla kurar; aradaki yeniden başlatmaları kendisi yapar ve her açılışta kaldığı yerden otomatik devam eder. Başında beklemeye gerek yok.
+Format sonrası bir bilgisayarı tek tıkla kullanıma hazır hale getiren Windows programı. Sürücüleri, temel programları ve Windows güncellemelerini sırayla kurar; gereksiz yere yeniden başlatmaz — her şeyi kurar, yalnızca gerekiyorsa en sonda bir kez yeniden başlatır.
 
 ## Akış
 
 Program işi üç aşamada, soldan sağa yürütür:
 
-1. **Sürücüler** — Windows Update'ten eksik sürücüleri bulur ve kurar. Yeniden başlatır, tekrar arar; yeni sürücü kalmayana kadar bunu tekrarlar (en fazla 5 tur).
-2. **Programlar** — Seçili programları internetten son sürümüyle, sessizce kurar. Bitince yeniden başlatır.
-3. **Windows Update** — Eksik Windows güncellemelerini kurar. Yeniden başlatır, kalan güncellemelere bakar; güncelleme kalmayana kadar döner (en fazla 5 tur).
+1. **Sürücüler** — Windows Update'ten eksik sürücüleri bulur ve kurar.
+2. **Programlar** — Seçili programları internetten son sürümüyle, sessizce kurar.
+3. **Windows Update** — Eksik Windows güncellemelerini kurar.
 
-Sonunda "Tüm işlemler bitti" yazar ve bilgisayar kullanıma hazırdır.
+Üç aşama arka arkaya, yeniden başlatmadan yapılır. Sadece sürücü veya güncelleme yeniden başlatma istiyorsa, **en sonda bir kez** yeniden başlatır; istemiyorsa hiç başlatmaz.
 
 ## Özellikler
 
-### Otomatik yeniden başlatma ve kaldığı yerden devam
-- Her aşama gerektiğinde bilgisayarı kendisi yeniden başlatır.
-- Yeniden başlatmadan önce 15 saniye geri sayar; **İptal** ile durdurabilirsin (iptal edersen sonraki açılışta yine kaldığı yerden devam eder).
-- Açılışta oturum açılınca program kendiliğinden, yönetici yetkisiyle açılıp devam eder. Bunun için kurulum süresince geçici bir Görev Zamanlayıcı görevi oluşturur ve iş bitince siler.
-- Hangi adımların seçildiği ve nereye kadar gelindiği kaydedilir; yarıda kesilse bile baştan başlamaz.
+### Az yeniden başlatma
+- Aşamalar arasında yeniden başlatmaz; sürücü, program ve güncellemelerin hepsini tek seferde kurar.
+- Yeniden başlatma yalnızca sürücü veya güncelleme gerçekten gerektiriyorsa, **en sonda bir kez** yapılır.
+- Yeniden başlatmadan önce 15 saniye geri sayar; **İptal** ile durdurup istediğin zaman elle yeniden başlatabilirsin.
+- Hiçbir şey yeniden başlatma istemezse "Yeniden başlatma gerekmedi" yazar ve biter.
 
 ### Sürekli görünen rapor
 - Pencere üç bölümlüdür (Sürücüler · Programlar · Windows Update). Çalışan bölüm mavi çerçeveyle belli olur.
@@ -39,7 +39,7 @@ Sonunda "Tüm işlemler bitti" yazar ve bilgisayar kullanıma hazırdır.
 
 ### Windows güncellemeleri
 - Sürücü ve güncelleme işlemleri doğrudan Windows Update Agent (COM) üzerinden yapılır; indirme ve kurulum sessizdir.
-- Bir turda kurulan güncelleme olursa yeniden başlatıp kalanlara bakar, böylece arka arkaya gelen güncellemeler tek seferde tamamlanır.
+- Bulunan güncellemeler tek geçişte kurulur. (Yeni güncellemelerin çıkması için ara yeniden başlatma yapılmaz; gerekirse programı tekrar çalıştırabilirsin.)
 
 ### Arayüz
 - Beyaz (açık) ve siyah (koyu) tema; seçim kayıtlı kalır.

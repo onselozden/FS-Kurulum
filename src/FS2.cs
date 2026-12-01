@@ -22,15 +22,12 @@ using Microsoft.Win32;
 
 static class Program
 {
-    public static bool Devam;
-
     [STAThread]
-    static void Main(string[] args)
+    static void Main()
     {
-        foreach (var a in args) if (a.Equals("/devam", StringComparison.OrdinalIgnoreCase)) Devam = true;
         if (!YoneticiMi())
         {
-            try { Process.Start(new ProcessStartInfo(Application.ExecutablePath, Devam ? "/devam" : "") { UseShellExecute = true, Verb = "runas" }); }
+            try { Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = true, Verb = "runas" }); }
             catch { MessageBox.Show("Program yönetici izniyle çalışmalı.", "FS2", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
             return;
         }
@@ -87,63 +84,10 @@ static class Ayar
     public static void Yaz(string ad, string deger) { try { using (var k = Registry.CurrentUser.CreateSubKey(Yol)) k.SetValue(ad, deger); } catch { } }
 }
 
-// Yeniden başlatmalar arasında kalınan yer (HKLM)
+// Rapor klasörü + yeniden başlatma yardımcıları
 static class Durum
 {
-    const string Yol = @"SOFTWARE\FS2";
-    public const string Gorev = "FS2";
-    public static string Klasor { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FS2"); } }
-    public static string Exe { get { return Path.Combine(Klasor, "FS2.exe"); } }
-
-    public static string Oku(string ad)
-    {
-        try { using (var k = Registry.LocalMachine.OpenSubKey(Yol)) { if (k != null) return k.GetValue(ad) as string; } } catch { }
-        return null;
-    }
-    public static void Yaz(string ad, string deger) { using (var k = Registry.LocalMachine.CreateSubKey(Yol)) k.SetValue(ad, deger); }
-    public static void Temizle() { try { Registry.LocalMachine.DeleteSubKeyTree(Yol, false); } catch { } }
-
-    static string X(string s) { return System.Security.SecurityElement.Escape(s); }
-
-    static object GorevKlasoru()
-    {
-        object s = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true));
-        s.GetType().InvokeMember("Connect", BindingFlags.InvokeMethod, null, s, new object[0]);
-        return s.GetType().InvokeMember("GetFolder", BindingFlags.InvokeMethod, null, s, new object[] { "\\" });
-    }
-
-    // Exe'yi sabit yere kopyala, oturum acilisinda yonetici olarak devam edecek gorevi kaydet (Gorev Zamanlayici COM)
-    public static void GorevKur()
-    {
-        Directory.CreateDirectory(Klasor);
-        if (!string.Equals(Path.GetFullPath(Application.ExecutablePath), Path.GetFullPath(Exe), StringComparison.OrdinalIgnoreCase))
-            File.Copy(Application.ExecutablePath, Exe, true);
-        string kullanici = WindowsIdentity.GetCurrent().Name;
-        string xml =
-            "<?xml version=\"1.0\" encoding=\"UTF-16\"?>" +
-            "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">" +
-            "<RegistrationInfo><Author>Onsel Ozden</Author><Description>FS2 kuruluma yeniden baslatmadan sonra devam eder. Is bitince kendini siler.</Description></RegistrationInfo>" +
-            "<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>" + X(kullanici) + "</UserId></LogonTrigger></Triggers>" +
-            "<Principals><Principal id=\"Author\"><UserId>" + X(kullanici) + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>" +
-            "<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Enabled>true</Enabled></Settings>" +
-            "<Actions Context=\"Author\"><Exec><Command>" + X(Exe) + "</Command><Arguments>/devam</Arguments></Exec></Actions>" +
-            "</Task>";
-        try
-        {
-            object f = GorevKlasoru();
-            f.GetType().InvokeMember("RegisterTask", BindingFlags.InvokeMethod, null, f, new object[] { Gorev, xml, 6, null, null, 3, null }); // 6=CREATE_OR_UPDATE, 3=INTERACTIVE_TOKEN
-        }
-        catch (Exception ex)
-        {
-            var ie = ex is TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;
-            throw new Exception("Otomatik devam gorevi olusturulamadi: " + ie.Message);
-        }
-    }
-
-    public static void GorevSil()
-    {
-        try { object f = GorevKlasoru(); f.GetType().InvokeMember("DeleteTask", BindingFlags.InvokeMethod, null, f, new object[] { Gorev, 0 }); } catch { }
-    }
+    public static string Klasor { get { return Path.Combine(Path.GetTempPath(), "FS2-rapor"); } }
 
     // ---- Yeniden baslatma: Windows API ----
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -551,7 +495,7 @@ class AnaForm : Form
         int y0 = 30;
         Controls.Add(new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Location = new Point(20, y0 + 4), Size = new Size(40, 40) });
         lblBaslik = new Label { Text = "FS2", Font = new Font("Segoe UI", 14f, FontStyle.Bold), Location = new Point(68, y0 + 2), AutoSize = true };
-        lblAlt = new Label { Text = "Sürücü → Program → Windows Update. Yeniden başlatmaları kendisi yapar, kaldığı yerden devam eder.", Font = new Font("Segoe UI", 8.5f), Location = new Point(70, y0 + 28), AutoSize = true };
+        lblAlt = new Label { Text = "Sürücü → Program → Windows Update. Hepsini kurar, en sonda gerekiyorsa bir kez yeniden başlatır.", Font = new Font("Segoe UI", 8.5f), Location = new Point(70, y0 + 28), AutoSize = true };
         Controls.Add(lblBaslik); Controls.Add(lblAlt);
         Controls.Add(new Label { Text = "Önsel", Font = new Font("Segoe UI", 9f, FontStyle.Bold), Location = new Point(W - 130, y0 + 6), Size = new Size(110, 20), TextAlign = ContentAlignment.MiddleRight, Tag = "soluk" });
 
@@ -603,64 +547,13 @@ class AnaForm : Form
         sayac.Tick += delegate
         {
             kalanSn--;
-            lblIslem.Text = "Yeniden başlatılıyor: " + Math.Max(0, kalanSn) + " sn  (İptal'e basarsan sonraki açılışta devam eder)";
+            lblIslem.Text = "Yeniden başlatılıyor: " + Math.Max(0, kalanSn) + " sn  (İptal edebilirsin)";
             if (kalanSn <= 0) sayac.Stop();
         };
 
-        Shown += delegate
-        {
-            string asama = Durum.Oku("Asama");
-            if (asama != null)
-            {
-                SecimYukle();
-                RaporYukle();
-                Kilitle(true);
-                Calistir(int.Parse(asama));
-            }
-        };
     }
 
     // ---- Seçim / rapor ----
-
-    void SecimKaydet()
-    {
-        var sb = new StringBuilder();
-        sb.Append(b1.Kutu.Checked ? '1' : '0');
-        foreach (var s in programlar) sb.Append(s.Kutu.Checked ? '1' : '0');
-        sb.Append(b3.Kutu.Checked ? '1' : '0');
-        Durum.Yaz("Secim", sb.ToString());
-    }
-
-    void SecimYukle()
-    {
-        string s = Durum.Oku("Secim") ?? "";
-        if (s.Length < programlar.Count + 2) return;
-        b1.Kutu.Checked = s[0] == '1';
-        for (int i = 0; i < programlar.Count; i++) programlar[i].Kutu.Checked = s[i + 1] == '1';
-        b3.Kutu.Checked = s[s.Length - 1] == '1';
-    }
-
-    void RaporYukle()
-    {
-        foreach (var b in new[] { b1, b2, b3 })
-        {
-            int no = b == b1 ? 1 : b == b2 ? 2 : 3;
-            foreach (var r in Rapor.Oku(no)) RaporSatiri(b, r[0], r[1]);
-        }
-        // program satır durumları
-        foreach (var r in Rapor.Oku(2))
-            foreach (var s in programlar)
-                if (r[1].StartsWith(s.Ad))
-                {
-                    s.Durum.Text = r[0] == "ok" ? "✓ Kuruldu" : r[0] == "hata" ? "✗ Hata" : s.Durum.Text;
-                    Renk(s.Durum, r[0] == "ok" ? "ok" : r[0] == "hata" ? "hata" : "bekle");
-                }
-        foreach (var b in new[] { b1, b2, b3 })
-        {
-            string d = Durum.Oku("Bolum" + (b == b1 ? 1 : b == b2 ? 2 : 3));
-            if (d != null) BolumDurum(b, d, d.StartsWith("✓") ? "ok" : "bekle");
-        }
-    }
 
     void RaporSatiri(Bolum b, string tur, string metin)
     {
@@ -683,7 +576,6 @@ class AnaForm : Form
         Renk(b.Durum, tur);
         b.Aktif = tur == "aktif";
         b.Invalidate();
-        if (tur != "aktif") Durum.Yaz("Bolum" + (b == b1 ? 1 : b == b2 ? 2 : 3), metin);
     }
 
     // ---- Akış ----
@@ -691,22 +583,12 @@ class AnaForm : Form
     void IlkBaslat()
     {
         if (!b1.Kutu.Checked && !b3.Kutu.Checked && !programlar.Exists(x => x.Kutu.Checked)) { MessageBox.Show(this, "En az bir adım seç.", Text); return; }
-        if (MessageBox.Show(this, "Kurulum başlayacak ve bilgisayar gerektiğinde kendiliğinden yeniden başlatılacak. Açık dosyaları kaydet.\n\nDevam edilsin mi?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        try
-        {
-            Durum.Temizle();
-            try { foreach (var f in Directory.GetFiles(Durum.Klasor, "rapor*.txt")) File.Delete(f); } catch { }
-            SecimKaydet();
-            Durum.Yaz("Asama", "1");
-            Durum.Yaz("Tur", "0");
-            Durum.Yaz("SurucuTur", "0");
-            Durum.GorevKur();
-        }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+        if (MessageBox.Show(this, "Kurulum başlayacak. Hepsi kurulduktan sonra, yalnızca gerekiyorsa bir kez yeniden başlatılacak. Açık dosyaları kaydet.\n\nDevam edilsin mi?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        try { Directory.CreateDirectory(Durum.Klasor); foreach (var f in Directory.GetFiles(Durum.Klasor, "rapor*.txt")) File.Delete(f); } catch { }
         foreach (var b in new[] { b1, b2, b3 }) b.Liste.Items.Clear();
         foreach (var s in programlar) { s.Durum.Text = s.Kutu.Checked ? "Bekliyor" : ""; Renk(s.Durum, "bekle"); }
         Kilitle(true);
-        Calistir(1);
+        Calistir();
     }
 
     void Kilitle(bool k)
@@ -719,12 +601,12 @@ class AnaForm : Form
 
     void UI(Action a) { if (IsHandleCreated) BeginInvoke(a); }
 
-    void Calistir(int asama)
+    void Calistir()
     {
         var th = new Thread(() =>
         {
             SetThreadExecutionState(0x80000000 | 0x00000001); // uyku engeli
-            try { Akis(asama); }
+            try { Akis(); }
             catch (Exception ex) { UI(() => { lblIslem.Text = "Hata: " + ex.Message; Kilitle(false); }); }
         });
         th.IsBackground = true;
@@ -733,104 +615,69 @@ class AnaForm : Form
 
     bool Secili(CheckBox c) { bool v = false; Invoke((Action)(() => v = c.Checked)); return v; }
 
-    void Akis(int asama)
+    void Akis()
     {
         InternetBekle();
+        bool gerek = false;
 
-        if (asama == 1)
+        // 1) Sürücüler — hepsi tek geçişte kurulur, yeniden başlatma sona bırakılır
+        if (Secili(b1.Kutu))
         {
-            // Sürücüler: kur → yeniden başlat → tekrar ara; yeni sürücü kalmayana kadar
-            int stur = 0; int.TryParse(Durum.Oku("SurucuTur") ?? "0", out stur);
-            if (Secili(b1.Kutu) && stur < MaxGuncellemeTuru)
-            {
-                UI(() => BolumDurum(b1, "Sürüyor... (tur " + (stur + 1) + ")", "aktif"));
-                Kaydet(b1, "baslik", "Tur " + (stur + 1));
-                var r = WuBolum(b1, "IsInstalled=0 and Type='Driver' and IsHidden=0", "sürücü");
-                if (r != null && r.Kurulan > 0)
-                {
-                    Durum.Yaz("SurucuTur", (stur + 1).ToString());
-                    Kaydet(b1, "bilgi", "Yeniden başlatıldı, kalan sürücülere bakılacak");
-                    UI(() => BolumDurum(b1, "Tur " + (stur + 1) + ": " + r.Kurulan + " kuruldu, yeniden başlatılıyor", "aktif"));
-                    Restart();
-                    return;
-                }
-                UI(() => BolumDurum(b1, r == null ? "✗ Hata" : "✓ Sürücüler tamam", r == null ? "hata" : "ok"));
-            }
-            else if (!Secili(b1.Kutu)) UI(() => BolumDurum(b1, "Atlandı", "bekle"));
-            else UI(() => BolumDurum(b1, "✓ " + MaxGuncellemeTuru + " tur tamamlandı", "ok"));
-            Durum.Yaz("Asama", "2");
-            asama = 2;
+            UI(() => BolumDurum(b1, "Sürüyor...", "aktif"));
+            var r = WuBolum(b1, "IsInstalled=0 and Type='Driver' and IsHidden=0", "sürücü");
+            if (r == null) UI(() => BolumDurum(b1, "✗ Hata", "hata"));
+            else { if (r.Restart) gerek = true; UI(() => BolumDurum(b1, r.Bulunan == 0 ? "✓ Eksik sürücü yok" : "✓ " + r.Kurulan + "/" + r.Bulunan + " sürücü kuruldu", "ok")); }
         }
+        else UI(() => BolumDurum(b1, "Atlandı", "bekle"));
 
-        if (asama == 2)
+        // 2) Programlar
+        var secili = programlar.FindAll(s => Secili(s.Kutu));
+        if (secili.Count > 0)
         {
-            var secili = programlar.FindAll(s => Secili(s.Kutu));
-            if (secili.Count > 0)
+            UI(() => BolumDurum(b2, "Sürüyor...", "aktif"));
+            string klasor = Path.Combine(Path.GetTempPath(), "FS2");
+            try { Directory.CreateDirectory(klasor); } catch { }
+            int ok = 0;
+            foreach (var s in secili)
             {
-                UI(() => BolumDurum(b2, "Sürüyor...", "aktif"));
-                string klasor = Path.Combine(Path.GetTempPath(), "FS2");
-                try { Directory.CreateDirectory(klasor); } catch { }
-                var bitenler = Rapor.Oku(2);
-                int ok = 0;
-                foreach (var s in secili)
+                var ss = s;
+                var k = new Kurucu
                 {
-                    var ss = s;
-                    if (bitenler.Exists(r => r[1].StartsWith(ss.Ad) && r[0] != "bilgi")) { if (bitenler.Exists(r => r[1].StartsWith(ss.Ad) && r[0] == "ok")) ok++; continue; }
-                    var k = new Kurucu
-                    {
-                        Klasor = klasor,
-                        DurumYaz = m => UI(() => { ss.Durum.Text = m; lblIslem.Text = ss.Ad + ": " + m; }),
-                        Yuzde = p => UI(() => Ilerleme(p))
-                    };
-                    UI(() => { Renk(ss.Durum, "aktif"); ss.Durum.Text = "Başlıyor..."; lblIslem.Text = ss.Ad; });
-                    try
-                    {
-                        ss.Uyg.Kur(k);
-                        ok++;
-                        Kaydet(b2, "ok", ss.Ad + " kuruldu");
-                        UI(() => { ss.Durum.Text = "✓ Kuruldu"; Renk(ss.Durum, "ok"); });
-                    }
-                    catch (Exception ex)
-                    {
-                        Kaydet(b2, "hata", ss.Ad + " kurulamadı: " + ex.Message);
-                        UI(() => { ss.Durum.Text = "✗ Hata"; Renk(ss.Durum, "hata"); });
-                    }
+                    Klasor = klasor,
+                    DurumYaz = msg => UI(() => { ss.Durum.Text = msg; lblIslem.Text = ss.Ad + ": " + msg; }),
+                    Yuzde = p => UI(() => Ilerleme(p))
+                };
+                UI(() => { Renk(ss.Durum, "aktif"); ss.Durum.Text = "Başlıyor..."; lblIslem.Text = ss.Ad; });
+                try
+                {
+                    ss.Uyg.Kur(k);
+                    ok++;
+                    Kaydet(b2, "ok", ss.Ad + " kuruldu");
+                    UI(() => { ss.Durum.Text = "✓ Kuruldu"; Renk(ss.Durum, "ok"); });
                 }
-                try { Directory.Delete(klasor, true); } catch { }
-                int okk = ok, top = secili.Count;
-                UI(() => BolumDurum(b2, "✓ " + okk + "/" + top + " program kuruldu", "ok"));
-                Durum.Yaz("Asama", "3");
-                Kaydet(b2, "bilgi", "Yeniden başlatıldı");
-                Restart();
-                return;
+                catch (Exception ex)
+                {
+                    Kaydet(b2, "hata", ss.Ad + " kurulamadı: " + ex.Message);
+                    UI(() => { ss.Durum.Text = "✗ Hata"; Renk(ss.Durum, "hata"); });
+                }
             }
-            UI(() => BolumDurum(b2, "Atlandı", "bekle"));
-            Durum.Yaz("Asama", "3");
-            asama = 3;
+            try { Directory.Delete(klasor, true); } catch { }
+            int okk = ok, top = secili.Count;
+            UI(() => BolumDurum(b2, "✓ " + okk + "/" + top + " program kuruldu", "ok"));
         }
+        else UI(() => BolumDurum(b2, "Atlandı", "bekle"));
 
-        if (asama == 3)
+        // 3) Windows güncellemeleri
+        if (Secili(b3.Kutu))
         {
-            int tur = 0; int.TryParse(Durum.Oku("Tur") ?? "0", out tur);
-            if (Secili(b3.Kutu) && tur < MaxGuncellemeTuru)
-            {
-                UI(() => BolumDurum(b3, "Sürüyor... (tur " + (tur + 1) + ")", "aktif"));
-                Kaydet(b3, "baslik", "Tur " + (tur + 1));
-                var r = WuBolum(b3, "IsInstalled=0 and Type='Software' and IsHidden=0 and BrowseOnly=0", "güncelleme");
-                if (r != null && r.Kurulan > 0)
-                {
-                    Durum.Yaz("Tur", (tur + 1).ToString());
-                    Kaydet(b3, "bilgi", "Yeniden başlatıldı, kalan güncellemelere bakılacak");
-                    UI(() => BolumDurum(b3, "Tur " + (tur + 1) + ": " + r.Kurulan + " kuruldu, yeniden başlatılıyor", "aktif"));
-                    Restart();
-                    return;
-                }
-                UI(() => BolumDurum(b3, r == null ? "✗ Hata" : "✓ Windows güncel", r == null ? "hata" : "ok"));
-            }
-            else if (!Secili(b3.Kutu)) UI(() => BolumDurum(b3, "Atlandı", "bekle"));
-            else UI(() => BolumDurum(b3, "✓ " + MaxGuncellemeTuru + " tur tamamlandı", "ok"));
-            Bitir();
+            UI(() => BolumDurum(b3, "Sürüyor...", "aktif"));
+            var r = WuBolum(b3, "IsInstalled=0 and Type='Software' and IsHidden=0 and BrowseOnly=0", "güncelleme");
+            if (r == null) UI(() => BolumDurum(b3, "✗ Hata", "hata"));
+            else { if (r.Restart) gerek = true; UI(() => BolumDurum(b3, r.Bulunan == 0 ? "✓ Windows güncel" : "✓ " + r.Kurulan + "/" + r.Bulunan + " güncelleme kuruldu", "ok")); }
         }
+        else UI(() => BolumDurum(b3, "Atlandı", "bekle"));
+
+        Bitir(gerek);
     }
 
     WU.Sonuc WuBolum(Bolum b, string olcut, string tur)
@@ -883,16 +730,13 @@ class AnaForm : Form
 
     void Restart()
     {
-        UI(() =>
-        {
-            restartBekliyor = true;
-            kalanSn = 15;
-            pbIslem.Style = ProgressBarStyle.Continuous; pbIslem.Value = 100;
-            lblIslem.Text = "Yeniden başlatılıyor: 15 sn";
-            btnBaslat.Text = "İptal"; btnBaslat.Enabled = true;
-            sayac.Start();
-            try { Durum.YenidenBaslat(15); } catch { }
-        });
+        restartBekliyor = true;
+        kalanSn = 15;
+        pbIslem.Style = ProgressBarStyle.Continuous; pbIslem.Value = 100;
+        lblIslem.Text = "Yeniden başlatılıyor: 15 sn";
+        btnBaslat.Text = "İptal"; btnBaslat.Enabled = true;
+        sayac.Start();
+        try { Durum.YenidenBaslat(15); } catch { }
     }
 
     void RestartIptal()
@@ -900,35 +744,44 @@ class AnaForm : Form
         Durum.Iptal();
         sayac.Stop();
         restartBekliyor = false;
+        calisiyor = false;
         btnBaslat.Text = "Başlat"; btnBaslat.Enabled = false;
-        lblIslem.Text = "Yeniden başlatma iptal edildi. Bilgisayar açıldığında kaldığı yerden devam edecek.";
+        lblIslem.Text = "Yeniden başlatma iptal edildi. Kurulum bitti; gerektiğinde elle yeniden başlatabilirsin.";
+        SetThreadExecutionState(0x80000000);
     }
 
-    void Bitir()
+    void Bitir(bool gerek)
     {
-        Durum.GorevSil();
-        Durum.Temizle();
         UI(() =>
         {
-            calisiyor = false;
-            lblIslem.Text = "✓ Tüm işlemler bitti. Bilgisayar hazır.";
-            Renk(lblIslem, "ok");
             pbIslem.Style = ProgressBarStyle.Continuous; pbIslem.Value = 100;
-            btnBaslat.Enabled = false;
-            SetThreadExecutionState(0x80000000);
-            Durum.Temizle();
+            foreach (var b in new[] { b1, b2, b3 }) { b.Aktif = false; b.Invalidate(); }
+            if (gerek)
+            {
+                lblIslem.Text = "Kurulum bitti. Tamamlanması için bir kez yeniden başlatılıyor.";
+                Renk(lblIslem, "ok");
+                Restart();
+            }
+            else
+            {
+                calisiyor = false;
+                lblIslem.Text = "✓ Tüm işlemler bitti. Yeniden başlatma gerekmedi.";
+                Renk(lblIslem, "ok");
+                btnBaslat.Enabled = false;
+                SetThreadExecutionState(0x80000000);
+            }
         });
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
-        if (Durum.Oku("Asama") == null) Durum.KlasoruSil();
+        Durum.KlasoruSil();
         base.OnFormClosed(e);
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (calisiyor && !restartBekliyor && MessageBox.Show(this, "İşlem sürüyor. Kapatırsan bir sonraki açılışta kaldığı yerden devam eder. Kapatılsın mı?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+        if (calisiyor && !restartBekliyor && MessageBox.Show(this, "İşlem sürüyor. Kapatırsan yarıda kalır. Kapatılsın mı?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             e.Cancel = true;
         base.OnFormClosing(e);
     }
