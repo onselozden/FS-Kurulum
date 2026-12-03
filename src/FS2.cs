@@ -500,11 +500,11 @@ class AnaForm : Form
         menu.Items.Add(mTema); menu.Items.Add(mHak);
         MainMenuStrip = menu;
 
-        const int W = 980, BW = 316, GAP = 16, BH = 352;
+        const int W = 938, BW = 290, GAP = 14, BH = 250;
         int y0 = 22;
         Controls.Add(new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Location = new Point(20, y0 + 2), Size = new Size(38, 38) });
         lblBaslik = new Label { Text = "FS2", Font = new Font("Segoe UI", 14f, FontStyle.Bold), Location = new Point(66, y0), AutoSize = true };
-        lblAlt = new Label { Text = "Sürücüler ile hafif programlar aynı anda kurulur; Office ve Windows Update sona kalır. Gerekirse en sonda bir kez yeniden başlatır.", Font = new Font("Segoe UI", 8.5f), Location = new Point(68, y0 + 26), AutoSize = true };
+        lblAlt = new Label { Text = "Sürücüler, programlar ve Windows Update olabildiğince aynı anda kurulur. Gerekirse en sonda bir kez yeniden başlatır.", Font = new Font("Segoe UI", 8.5f), Location = new Point(68, y0 + 26), AutoSize = true };
         Controls.Add(lblBaslik); Controls.Add(lblAlt);
         Controls.Add(new Label { Text = "Önsel", Font = new Font("Segoe UI", 9f, FontStyle.Bold), Location = new Point(W - 130, y0 + 2), Size = new Size(110, 20), TextAlign = ContentAlignment.MiddleRight, Tag = "soluk" });
 
@@ -666,9 +666,10 @@ class AnaForm : Form
     void Akis()
     {
         InternetBekle();
-        bool gerek = false;
+        bool[] gerek = { false };
 
         bool surucuSec = Secili(b1.Kutu);
+        bool updSec = Secili(b3.Kutu);
         var secProg = programlar.FindAll(s => Secili(s.Kutu));
         var hafif = secProg.FindAll(s => !(s.Uyg is Office));
         var office = secProg.Find(s => s.Uyg is Office);
@@ -676,72 +677,53 @@ class AnaForm : Form
         string klasor = Path.Combine(Path.GetTempPath(), "FS2");
         try { Directory.CreateDirectory(klasor); } catch { }
 
-        // ---- Aşama A: Sürücüler (WU) ile hafif programlar aynı anda ----
-        WU.Sonuc[] surucuSonuc = { null };
-        bool[] surucuBitti = { !surucuSec };
-        Thread tSurucu = null;
-        if (surucuSec)
-        {
-            UI(() => BolumDurum(b1, "Sürüyor...", "aktif"));
-            // Hafif program varsa sürücü paylaşılan çubuğu kullanmasın (çakışmasın)
-            bool paylas = hafif.Count == 0;
-            tSurucu = new Thread(() =>
-            {
-                try { surucuSonuc[0] = WuBolum(b1, "IsInstalled=0 and Type='Driver' and IsHidden=0", "sürücü", paylas); }
-                finally { surucuBitti[0] = true; }
-            }) { IsBackground = true };
-            tSurucu.Start();
-        }
-        else UI(() => BolumDurum(b1, "Atlandı", "bekle"));
+        UI(() => { pbIslem.Style = ProgressBarStyle.Marquee; lblIslem.Text = "Kuruluyor... (işlemler aynı anda yürüyor)"; });
 
-        // Hafif programlar (bu iş parçacığında, sürücülerle paralel)
+        // İş kolu 1: Windows Update — sürücüler, sonra güncellemeler (WU aynı anda tek kurulum yapabilir)
+        Thread tWU = new Thread(() =>
+        {
+            if (surucuSec)
+            {
+                UI(() => BolumDurum(b1, "Sürüyor...", "aktif"));
+                var r = WuBolum(b1, "IsInstalled=0 and Type='Driver' and IsHidden=0", "sürücü", false);
+                if (r == null) UI(() => BolumDurum(b1, "✗ Hata", "hata"));
+                else { if (r.Restart) gerek[0] = true; UI(() => BolumDurum(b1, r.Bulunan == 0 ? "✓ Eksik sürücü yok" : "✓ " + r.Kurulan + "/" + r.Bulunan + " sürücü kuruldu", "ok")); }
+            }
+            else UI(() => BolumDurum(b1, "Atlandı", "bekle"));
+
+            if (updSec)
+            {
+                UI(() => BolumDurum(b3, "Sürüyor...", "aktif"));
+                var r = WuBolum(b3, "IsInstalled=0 and Type='Software' and IsHidden=0 and BrowseOnly=0", "güncelleme", false);
+                if (r == null) UI(() => BolumDurum(b3, "✗ Hata", "hata"));
+                else { if (r.Restart) gerek[0] = true; UI(() => BolumDurum(b3, r.Bulunan == 0 ? "✓ Windows güncel" : "✓ " + r.Kurulan + "/" + r.Bulunan + " güncelleme kuruldu", "ok")); }
+            }
+            else UI(() => BolumDurum(b3, "Atlandı", "bekle"));
+        }) { IsBackground = true };
+        tWU.Start();
+
+        // İş kolu 2 (bu iş parçacığı): Programlar — önce hafifler, sonra Office. WU koluyla aynı anda.
         if (secProg.Count > 0) UI(() => BolumDurum(b2, "Sürüyor...", "aktif"));
         int progOk = 0;
-        foreach (var s in hafif) { if (ProgramKur(s, klasor)) progOk++; }
-
-        // Sürücüler bitene kadar bekle (Office'i tek başına kurmak için)
-        if (tSurucu != null) tSurucu.Join();
-        if (surucuSonuc[0] == null && surucuSec) UI(() => BolumDurum(b1, "✗ Hata", "hata"));
-        else if (surucuSec)
-        {
-            var r = surucuSonuc[0];
-            if (r.Restart) gerek = true;
-            UI(() => BolumDurum(b1, r.Bulunan == 0 ? "✓ Eksik sürücü yok" : "✓ " + r.Kurulan + "/" + r.Bulunan + " sürücü kuruldu", "ok"));
-        }
-
-        // ---- Office tek başına (sürücü ve hafif programlar bittikten sonra) ----
-        if (office != null)
-        {
-            UI(() => lblIslem.Text = office.Ad + " tek başına kuruluyor...");
-            if (ProgramKur(office, klasor)) progOk++;
-        }
-
+        foreach (var s in hafif) { if (ProgramKur(s, klasor, true)) progOk++; }
+        if (office != null) { if (ProgramKur(office, klasor, true)) progOk++; }
         if (secProg.Count > 0) { int okk = progOk, top = secProg.Count; UI(() => BolumDurum(b2, "✓ " + okk + "/" + top + " program kuruldu", "ok")); }
         else UI(() => BolumDurum(b2, "Atlandı", "bekle"));
+
+        tWU.Join();
         try { Directory.Delete(klasor, true); } catch { }
-
-        // ---- Aşama B: Windows güncellemeleri ----
-        if (Secili(b3.Kutu))
-        {
-            UI(() => BolumDurum(b3, "Sürüyor...", "aktif"));
-            var r = WuBolum(b3, "IsInstalled=0 and Type='Software' and IsHidden=0 and BrowseOnly=0", "güncelleme", true);
-            if (r == null) UI(() => BolumDurum(b3, "✗ Hata", "hata"));
-            else { if (r.Restart) gerek = true; UI(() => BolumDurum(b3, r.Bulunan == 0 ? "✓ Windows güncel" : "✓ " + r.Kurulan + "/" + r.Bulunan + " güncelleme kuruldu", "ok")); }
-        }
-        else UI(() => BolumDurum(b3, "Atlandı", "bekle"));
-
-        Bitir(gerek);
+        Bitir(gerek[0]);
     }
 
     // Tek bir programı kurar (rapor + satır durumu); başarılıysa true
-    bool ProgramKur(Satir s, string klasor)
+    bool ProgramKur(Satir s, string klasor, bool sessiz)
     {
         var ss = s;
         var k = new Kurucu
         {
             Klasor = klasor,
-            DurumYaz = msg => UI(() => { ss.Durum.Text = msg; lblIslem.Text = ss.Ad + ": " + msg; }),
-            Yuzde = p => UI(() => Ilerleme(p))
+            DurumYaz = msg => UI(() => { ss.Durum.Text = msg; if (!sessiz) lblIslem.Text = ss.Ad + ": " + msg; }),
+            Yuzde = p => { if (!sessiz) UI(() => Ilerleme(p)); }
         };
         UI(() => { Renk(ss.Durum, "aktif"); ss.Durum.Text = "Başlıyor..."; });
         try
