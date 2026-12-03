@@ -6,13 +6,23 @@ Format sonrası bir bilgisayarı tek tıkla kullanıma hazır hale getiren Windo
 
 Program işi üç aşamada, soldan sağa yürütür:
 
-1. **Sürücüler** — Windows Update'ten eksik sürücüleri bulur ve kurar.
-2. **Programlar** — Seçili programları internetten son sürümüyle, sessizce kurar.
+1. **Sürücüler + hafif programlar (aynı anda)** — Windows Update sürücüleri az bant kullandığı için, o sırada Chrome, WinRAR, Dosbil Destek ve Java **paralel** kurulur. Böylece bekleme süresi kısalır.
+2. **Office (tek başına)** — Office ağır olduğu için sürücüler ve diğer programlar bittikten sonra, yalnız kurulur.
 3. **Windows Update** — Eksik Windows güncellemelerini kurar.
 
-Üç aşama arka arkaya, yeniden başlatmadan yapılır. Sadece sürücü veya güncelleme yeniden başlatma istiyorsa, **en sonda bir kez** yeniden başlatır; istemiyorsa hiç başlatmaz.
+Aşamalar arasında yeniden başlatma yok. Sadece sürücü veya güncelleme yeniden başlatma istiyorsa, **en sonda bir kez** yeniden başlatır; istemiyorsa hiç başlatmaz.
 
 ## Özellikler
+
+### Bölümleri aç/kapa
+- Üstte üç buton: **Sürücüler · Programlar · Windows Update**. Her birini tek tıkla açıp kapatabilirsin.
+- Kapatılan bölüm atlanır ve sönük görünür. İstediğin kombinasyonu seçebilirsin (ör. sadece sürücü, ya da sürücü + program, güncelleme kapalı).
+- Programlar bölümünde ayrıca her programı tek tek seçebilirsin.
+
+### Paralel kurulum (zamanı iyi kullanır)
+- Sürücü indirmesi az bant kullanırken hafif programlar aynı anda kurulur; internet boş beklemez.
+- Office tek başına, en sona bırakılır (ağır olduğu için çakışma olmaz).
+- Aynı anda iki kurulum çakışırsa (Windows Installer kilidi) program bekleyip otomatik tekrar dener.
 
 ### Az yeniden başlatma
 - Aşamalar arasında yeniden başlatmaz; sürücü, program ve güncellemelerin hepsini tek seferde kurar.
