@@ -31,7 +31,7 @@
     padding:14px 16px; border:0; background:none; color:var(--yazi);
     font-size:15px; font-weight:600; text-align:left; }
   .bas:hover{ background:rgba(10,92,255,.05); }
-  .ok{ margin-left:auto; color:var(--soluk); transition:transform .2s; font-size:13px; }
+  .cip{ } .ok{ color:var(--soluk); transition:transform .2s; font-size:13px; }
   .uyg.acik .ok{ transform:rotate(90deg); }
   .ic{ max-height:0; overflow:hidden; transition:max-height .25s ease; }
   .uyg.acik .ic{ max-height:400px; }
@@ -43,6 +43,9 @@
   .indir:hover{ opacity:.92; }
   .git{ margin-left:12px; color:var(--soluk); font-size:13px; text-decoration:none; }
   .git:hover{ color:var(--vurgu); }
+  .cip{ font-size:11px; font-weight:600; color:var(--soluk); border:1px solid var(--kenar);
+    border-radius:20px; padding:2px 9px; margin-left:8px; }
+  .indir+.indir{ margin-left:8px; background:var(--kart); color:var(--vurgu); border:1px solid var(--vurgu); }
   footer{ text-align:center; color:var(--soluk); font-size:12px; margin-top:24px; }
   .yok{ color:var(--soluk); font-size:14px; text-align:center; padding:20px; display:none; }
 </style>
@@ -68,30 +71,56 @@
 // Yeni program eklemek için bu listeye bir satır eklemen yeterli.
 // indirme linki otomatik: github.com/onselozden/<repo>/releases/latest/download/<dosya>
 const UYGULAMALAR = [
-  {
-    ad: "FS2",
-    aciklama: "Format sonrası tek tık kurulum: sürücüler, programlar (Chrome, WinRAR, Adobe Reader, K-Lite, AnyDesk, Office, Dosbil Destek, Java) ve Windows güncellemeleri. Hepsini olabildiğince aynı anda kurar, gerekirse en sonda bir kez yeniden başlatır.",
-    repo: "FS-Kurulum",
-    dosya: "FS2.exe"
-  }
+  { ad:"FS2", tur:"Windows", repo:"FS-Kurulum",
+    aciklama:"Format sonrası tek tık kurulum: sürücüler, programlar (Chrome, WinRAR, Adobe Reader, K-Lite, AnyDesk, Office, Dosbil Destek, Java) ve Windows güncellemeleri. Hepsini olabildiğince aynı anda kurar, gerekirse en sonda bir kez yeniden başlatır.",
+    linkler:[ {e:"⬇ İndir", d:"FS2.exe"} ] },
+
+  { ad:"Kullanıcı Yedek", tur:"Windows", repo:"Kullanici-Yedek",
+    aciklama:"Kullanıcı dosyalarını, tarayıcıları (Chrome/Firefox), mail hesaplarını ve Outlook PST'lerini tek bir yedek dosyasında toplar; aynı programla geri yükler. PE sürümü de var.",
+    linkler:[ {e:"⬇ İndir", d:"KullaniciYedek.exe"}, {e:"PE sürümü", d:"KullaniciYedek-PE.exe"} ] },
+
+  { ad:"Windows ISO İndir", tur:"Windows", repo:"Windows-ISO-Indir",
+    aciklama:"UUP dump üzerinden güncel Türkçe Windows 10 / 11 ISO dosyalarını indirir.",
+    linkler:[ {e:"⬇ İndir", d:"Windows-ISO-Indir.exe"} ] },
+
+  { ad:"USD → TL Fiyat Hesap", tur:"Windows", repo:"USD-TL-Hesap",
+    aciklama:"USD fiyatını %20 KDV ekleyerek TL'ye çevirir (KDV dahil fiyat).",
+    linkler:[ {e:"⬇ İndir", d:"USD-TL-Hesap.exe"} ] },
+
+  { ad:"LG Kumanda", tur:"Android", repo:"Lg-Lan-Kumanda",
+    aciklama:"LG televizyon için Wi-Fi üzerinden çalışan uzaktan kumanda uygulaması.",
+    linkler:[ {e:"⬇ APK indir", d:"Lg-Lan-Kumanda.apk"} ] },
+
+  { ad:"ECA Kombi", tur:"Android", repo:"EcaKombi",
+    aciklama:"ECA kombi kontrol uygulaması.",
+    linkler:[ {e:"⬇ APK indir", d:"EcaKombi.apk"} ] },
+
+  { ad:"IPTV Player", tur:"Android", repo:"IPTV-Player",
+    aciklama:"Android IPTV oynatıcı (telefon ve TV sürümleri). İndirme sayfasından cihazına uygun APK'yı seç.",
+    linkler:[ {e:"⬇ İndirme sayfası", sayfa:true} ] }
 ];
 
 const liste = document.getElementById('liste');
 const yok = document.getElementById('yok');
 
-function link(u){ return "https://github.com/onselozden/" + u.repo + "/releases/latest/download/" + u.dosya; }
-function repoLink(u){ return "https://github.com/onselozden/" + u.repo + "/releases/latest"; }
+function dlink(u, l){
+  const b = "https://github.com/onselozden/" + u.repo + "/releases/latest";
+  return l.sayfa ? b : (b + "/download/" + l.d);
+}
 
 function ciz(){
   liste.innerHTML = "";
   UYGULAMALAR.forEach(function(u){
     const d = document.createElement('div'); d.className = 'uyg'; d.dataset.ad = u.ad.toLowerCase();
+    let butonlar = u.linkler.map(function(l){
+      return '<a class="indir" href="' + dlink(u, l) + '">' + l.e + '</a>';
+    }).join('');
     d.innerHTML =
-      '<button class="bas">' + u.ad + '<span class="ok">▶</span></button>' +
+      '<button class="bas">' + u.ad + '<span class="cip">' + u.tur + '</span><span class="ok" style="margin-left:auto">▶</span></button>' +
       '<div class="ic"><div class="ic-ped">' +
         '<p class="ac">' + u.aciklama + '</p>' +
-        '<a class="indir" href="' + link(u) + '">⬇ İndir</a>' +
-        '<a class="git" href="' + repoLink(u) + '" target="_blank">GitHub</a>' +
+        butonlar +
+        '<a class="git" href="https://github.com/onselozden/' + u.repo + '/releases/latest" target="_blank">GitHub</a>' +
       '</div></div>';
     d.querySelector('.bas').onclick = function(){ d.classList.toggle('acik'); };
     liste.appendChild(d);
