@@ -420,6 +420,19 @@ class KLite : Uygulama
     }
 }
 
+class AnyDesk : Uygulama
+{
+    public AnyDesk() { Ad = "AnyDesk"; }
+    public override void Kur(Kurucu k)
+    {
+        // download.anydesk.com/AnyDesk.exe her zaman son sürüm
+        string exe = k.Indir("https://download.anydesk.com/AnyDesk.exe", "AnyDesk.exe");
+        string hedef = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "AnyDesk");
+        int kod = k.Calistir(exe, "--install \"" + hedef + "\" --start-with-win --create-shortcuts --silent");
+        if (kod != 0) throw new Exception("Kurulum hata kodu: " + kod);
+    }
+}
+
 
 // ---------- Ana pencere ----------
 
@@ -533,7 +546,7 @@ class AnaForm : Form
         menu.Items.Add(mTema); menu.Items.Add(mHak);
         MainMenuStrip = menu;
 
-        const int W = 938, BW = 290, GAP = 14, BH = 300;
+        const int W = 938, BW = 290, GAP = 14, BH = 320;
         int y0 = 22;
         Controls.Add(new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Location = new Point(20, y0 + 2), Size = new Size(38, 38) });
         lblBaslik = new Label { Text = "FS2", Font = new Font("Segoe UI", 14f, FontStyle.Bold), Location = new Point(66, y0), AutoSize = true };
@@ -564,7 +577,7 @@ class AnaForm : Form
         b1.ListeEkle(94);
 
         int ry = 52;
-        foreach (Uygulama u in new Uygulama[] { new Chrome(), new WinRar(), new AdobeReader(), new KLite(), new Office(), new DosbilDestek(), new Java() })
+        foreach (Uygulama u in new Uygulama[] { new Chrome(), new WinRar(), new AdobeReader(), new KLite(), new AnyDesk(), new Office(), new DosbilDestek(), new Java() })
         {
             var s = new Satir { Ad = u.Ad, Uyg = u };
             s.Kutu = new CheckBox { Text = u.Ad, Location = new Point(12, ry), Size = new Size(170, 22), Checked = !(u is Java) };
@@ -572,7 +585,7 @@ class AnaForm : Form
             u.Kutu = s.Kutu; u.Durum = s.Durum;
             b2.Controls.Add(s.Kutu); b2.Controls.Add(s.Durum);
             programlar.Add(s);
-            ry += 26;
+            ry += 25;
         }
         b2.ListeEkle(ry + 6);
 
