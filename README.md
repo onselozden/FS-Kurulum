@@ -42,6 +42,8 @@ Aşamalar arasında yeniden başlatma yok. Sadece sürücü veya güncelleme yen
 
 - **Google Chrome** — kurumsal MSI
 - **WinRAR (Türkçe)** — son sürüm rarlab.com'dan otomatik bulunur
+- **Adobe Reader (Türkçe)** — çevrimdışı Türkçe kurulum, sessiz
+- **K-Lite Codec Pack** — Standard sürüm, codecguide.com'dan son sürüm
 - **Microsoft 365 (Office)** — Office Deployment Tool ile, Türkçe
 - **Dosbil Destek** — uzaktan destek programı
 - **Java 8** — varsayılan olarak **işaretsiz**, istenirse seçilir

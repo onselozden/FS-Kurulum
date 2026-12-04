@@ -387,6 +387,39 @@ class Java : Uygulama
     }
 }
 
+class AdobeReader : Uygulama
+{
+    public AdobeReader() { Ad = "Adobe Reader (Türkçe)"; }
+    public override void Kur(Kurucu k)
+    {
+        // Türkçe çevrimdışı kurulum (Adobe kurumsal dağıtım)
+        string url = "https://ardownload2.adobe.com/pub/adobe/reader/win/AcrobatDC/2500120693/AcroRdrDC2500120693_tr_TR.exe";
+        string exe = k.Indir(url, "AcroRdr_tr.exe");
+        int kod = k.Calistir(exe, "/sAll /rs /rps /msi /norestart EULA_ACCEPT=YES");
+        if (kod != 0 && kod != 3010) throw new Exception("Kurulum hata kodu: " + kod);
+    }
+}
+
+class KLite : Uygulama
+{
+    public KLite() { Ad = "K-Lite Codec Pack"; }
+    public override void Kur(Kurucu k)
+    {
+        string dosya = "K-Lite_Codec_Pack_2020_Standard.exe";
+        try
+        {
+            k.DurumYaz("Son sürüm aranıyor...");
+            string html = k.Sayfa("https://www.codecguide.com/download_k-lite_codec_pack_standard.htm");
+            var mm = Regex.Match(html, @"K-Lite_Codec_Pack_(\d+)_Standard\.exe", RegexOptions.IgnoreCase);
+            if (mm.Success) dosya = mm.Value;
+        }
+        catch { }
+        string exe = k.Indir("https://files2.codecguide.com/" + dosya, dosya);
+        int kod = k.Calistir(exe, "/verysilent /norestart");
+        if (kod != 0 && kod != 3010) throw new Exception("Kurulum hata kodu: " + kod);
+    }
+}
+
 
 // ---------- Ana pencere ----------
 
@@ -500,7 +533,7 @@ class AnaForm : Form
         menu.Items.Add(mTema); menu.Items.Add(mHak);
         MainMenuStrip = menu;
 
-        const int W = 938, BW = 290, GAP = 14, BH = 250;
+        const int W = 938, BW = 290, GAP = 14, BH = 300;
         int y0 = 22;
         Controls.Add(new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Location = new Point(20, y0 + 2), Size = new Size(38, 38) });
         lblBaslik = new Label { Text = "FS2", Font = new Font("Segoe UI", 14f, FontStyle.Bold), Location = new Point(66, y0), AutoSize = true };
@@ -530,8 +563,8 @@ class AnaForm : Form
         b1.Controls.Add(new Label { Text = "Eksik sürücüleri Windows Update'ten bulur ve kurar.", Location = new Point(12, 54), Size = new Size(BW - 24, 36), Font = new Font("Segoe UI", 8.5f), Tag = "aciklama" });
         b1.ListeEkle(94);
 
-        int ry = 54;
-        foreach (Uygulama u in new Uygulama[] { new Chrome(), new WinRar(), new Office(), new DosbilDestek(), new Java() })
+        int ry = 52;
+        foreach (Uygulama u in new Uygulama[] { new Chrome(), new WinRar(), new AdobeReader(), new KLite(), new Office(), new DosbilDestek(), new Java() })
         {
             var s = new Satir { Ad = u.Ad, Uyg = u };
             s.Kutu = new CheckBox { Text = u.Ad, Location = new Point(12, ry), Size = new Size(170, 22), Checked = !(u is Java) };
@@ -539,7 +572,7 @@ class AnaForm : Form
             u.Kutu = s.Kutu; u.Durum = s.Durum;
             b2.Controls.Add(s.Kutu); b2.Controls.Add(s.Durum);
             programlar.Add(s);
-            ry += 30;
+            ry += 26;
         }
         b2.ListeEkle(ry + 6);
 
