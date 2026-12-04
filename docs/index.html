@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DOSBİL Uygulamalar</title>
+<style>
+  :root{
+    --bg:#f4f6f9; --kart:#ffffff; --yazi:#141820; --soluk:#6e7682;
+    --vurgu:#0a5cff; --kenar:#dde2ea; --golge:0 1px 3px rgba(20,30,50,.08);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#141820; --kart:#20252e; --yazi:#eef1f6; --soluk:#9aa2b0;
+           --vurgu:#2f74ff; --kenar:#39414e; --golge:0 1px 3px rgba(0,0,0,.4); }
+  }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--bg); color:var(--yazi);
+    font-family:"Segoe UI",system-ui,Arial,sans-serif; -webkit-font-smoothing:antialiased; }
+  .sar{ max-width:720px; margin:0 auto; padding:22px 16px 40px; }
+  header{ display:flex; align-items:center; gap:12px; margin-bottom:6px; }
+  header img{ width:40px; height:40px; border-radius:9px; }
+  header h1{ font-size:20px; margin:0; }
+  header p{ margin:2px 0 0; color:var(--soluk); font-size:13px; }
+  .ara{ width:100%; margin:16px 0 14px; padding:10px 14px; font-size:14px;
+    border:1px solid var(--kenar); border-radius:10px; background:var(--kart);
+    color:var(--yazi); outline:none; }
+  .ara:focus{ border-color:var(--vurgu); }
+  .uyg{ background:var(--kart); border:1px solid var(--kenar); border-radius:12px;
+    box-shadow:var(--golge); margin-bottom:10px; overflow:hidden; }
+  .bas{ display:flex; align-items:center; gap:10px; width:100%; cursor:pointer;
+    padding:14px 16px; border:0; background:none; color:var(--yazi);
+    font-size:15px; font-weight:600; text-align:left; }
+  .bas:hover{ background:rgba(10,92,255,.05); }
+  .ok{ margin-left:auto; color:var(--soluk); transition:transform .2s; font-size:13px; }
+  .uyg.acik .ok{ transform:rotate(90deg); }
+  .ic{ max-height:0; overflow:hidden; transition:max-height .25s ease; }
+  .uyg.acik .ic{ max-height:400px; }
+  .ic-ped{ padding:0 16px 16px; }
+  .ac{ margin:0 0 12px; color:var(--soluk); font-size:13.5px; line-height:1.55; }
+  .indir{ display:inline-flex; align-items:center; gap:8px; text-decoration:none;
+    background:var(--vurgu); color:#fff; font-weight:600; font-size:14px;
+    padding:9px 16px; border-radius:9px; }
+  .indir:hover{ opacity:.92; }
+  .git{ margin-left:12px; color:var(--soluk); font-size:13px; text-decoration:none; }
+  .git:hover{ color:var(--vurgu); }
+  footer{ text-align:center; color:var(--soluk); font-size:12px; margin-top:24px; }
+  .yok{ color:var(--soluk); font-size:14px; text-align:center; padding:20px; display:none; }
+</style>
+</head>
+<body>
+<div class="sar">
+  <header>
+    <img src="logo.png" alt="DOSBİL">
+    <div>
+      <h1>DOSBİL Uygulamalar</h1>
+      <p>Başlığa tıkla, aç, indir. Linkler her zaman son sürümü verir.</p>
+    </div>
+  </header>
+
+  <input class="ara" id="ara" type="search" placeholder="Program ara...">
+  <div id="liste"></div>
+  <div class="yok" id="yok">Eşleşen program yok.</div>
+
+  <footer>Hazırlayan: Önsel Özden · DOSBİL</footer>
+</div>
+
+<script>
+// Yeni program eklemek için bu listeye bir satır eklemen yeterli.
+// indirme linki otomatik: github.com/onselozden/<repo>/releases/latest/download/<dosya>
+const UYGULAMALAR = [
+  {
+    ad: "FS2",
+    aciklama: "Format sonrası tek tık kurulum: sürücüler, programlar (Chrome, WinRAR, Adobe Reader, K-Lite, AnyDesk, Office, Dosbil Destek, Java) ve Windows güncellemeleri. Hepsini olabildiğince aynı anda kurar, gerekirse en sonda bir kez yeniden başlatır.",
+    repo: "FS-Kurulum",
+    dosya: "FS2.exe"
+  }
+];
+
+const liste = document.getElementById('liste');
+const yok = document.getElementById('yok');
+
+function link(u){ return "https://github.com/onselozden/" + u.repo + "/releases/latest/download/" + u.dosya; }
+function repoLink(u){ return "https://github.com/onselozden/" + u.repo + "/releases/latest"; }
+
+function ciz(){
+  liste.innerHTML = "";
+  UYGULAMALAR.forEach(function(u){
+    const d = document.createElement('div'); d.className = 'uyg'; d.dataset.ad = u.ad.toLowerCase();
+    d.innerHTML =
+      '<button class="bas">' + u.ad + '<span class="ok">▶</span></button>' +
+      '<div class="ic"><div class="ic-ped">' +
+        '<p class="ac">' + u.aciklama + '</p>' +
+        '<a class="indir" href="' + link(u) + '">⬇ İndir</a>' +
+        '<a class="git" href="' + repoLink(u) + '" target="_blank">GitHub</a>' +
+      '</div></div>';
+    d.querySelector('.bas').onclick = function(){ d.classList.toggle('acik'); };
+    liste.appendChild(d);
+  });
+}
+ciz();
+
+document.getElementById('ara').addEventListener('input', function(e){
+  const q = e.target.value.toLowerCase().trim();
+  let gorunen = 0;
+  document.querySelectorAll('.uyg').forEach(function(d){
+    const g = d.dataset.ad.indexOf(q) >= 0;
+    d.style.display = g ? '' : 'none';
+    if (g) gorunen++;
+  });
+  yok.style.display = gorunen ? 'none' : 'block';
+});
+</script>
+</body>
+</html>
