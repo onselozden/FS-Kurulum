@@ -356,7 +356,8 @@ class DosbilDestek : Uygulama
 
     public override void Kur(Kurucu k)
     {
-        string hedef = k.Indir("https://dosbil.com.tr/media/indir/20261105-8082bb/Dosbil_Uzaktan_Destek.exe", "Dosbil_Uzaktan_Destek.exe");
+        string dosya = Kurucu.X64 ? "DosbilDestek-Kurulum.exe" : "DosbilDestek-Kurulum-32bit.exe";
+        string hedef = k.Indir("https://github.com/onselozden/Dosbil-Destek-Indir/releases/latest/download/" + dosya, dosya);
         k.Calistir(hedef, "--silent-install");
         Thread.Sleep(8000);
     }
