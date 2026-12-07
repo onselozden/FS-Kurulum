@@ -16,7 +16,7 @@ jobs:
 
       - name: Exe derle
         run: |
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /win32icon:assets\logo.ico /win32manifest:assets\app.manifest /resource:assets\logo96.png,logo96.png /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:FS2.exe src\FS2.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /win32icon:assets\logo.ico /win32manifest:assets\app.manifest /resource:assets\logo96.png,logo96.png /resource:assets\logo.ico,logo.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:FS2.exe src\FS2.cs
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Compress-Archive -Path FS2.exe -DestinationPath FS2.zip -Force
 

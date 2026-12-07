@@ -70,7 +70,19 @@ static class Logo
         }
         return img;
     }
-    public static Icon Ikon() { try { return Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { return null; } }
+    static Icon ico;
+    public static Icon Ikon()
+    {
+        if (ico != null) return ico;
+        try
+        {
+            var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.ico");
+            if (s != null) ico = new Icon(s);
+        }
+        catch { }
+        if (ico == null) { try { ico = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { } }
+        return ico;
+    }
 }
 
 static class Ayar

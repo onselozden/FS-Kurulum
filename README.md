@@ -80,7 +80,7 @@ Linux'ta (Mono + mingw windres):
 
 ```
 cd assets && x86_64-w64-mingw32-windres --preprocessor=cat -c 1254 -i app.rc -O res -o app.res && cd ..
-mcs -target:winexe -codepage:utf8 -win32res:assets/app.res -resource:assets/logo96.png,logo96.png -r:System.Windows.Forms.dll -r:System.Drawing.dll -out:FS2.exe src/FS2.cs
+mcs -target:winexe -codepage:utf8 -win32res:assets/app.res -resource:assets/logo96.png,logo96.png -resource:assets/logo.ico,logo.ico -r:System.Windows.Forms.dll -r:System.Drawing.dll -out:FS2.exe src/FS2.cs
 ```
 
 ## Hazırlayan
