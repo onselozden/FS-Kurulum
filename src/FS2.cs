@@ -358,8 +358,8 @@ class DosbilDestek : Uygulama
     {
         string dosya = Kurucu.X64 ? "DosbilDestek-Kurulum.exe" : "DosbilDestek-Kurulum-32bit.exe";
         string hedef = k.Indir("https://github.com/onselozden/Dosbil-Destek-Indir/releases/latest/download/" + dosya, dosya);
-        k.Calistir(hedef, "--silent-install");
-        Thread.Sleep(8000);
+        // Kurulum exe'si DOSBİL standart ayarlarını (sunucu, anahtar, varsayılanlar) içinde taşır; kendisi sessiz kurar ve bitmesini bekler.
+        k.Calistir(hedef, "");
     }
 }
 
