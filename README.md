@@ -1,4 +1,4 @@
-# FS2 (v2.1)
+# FS2 (v2.2)
 
 Format sonrası bir bilgisayarı tek tıkla kullanıma hazır hale getiren Windows programı. Sürücüleri, temel programları ve Windows güncellemelerini sırayla kurar; gereksiz yere yeniden başlatmaz — her şeyi kurar, yalnızca gerekiyorsa en sonda bir kez yeniden başlatır.
 
@@ -37,6 +37,13 @@ Aşamalar arasında yeniden başlatma yok. Sadece sürücü veya güncelleme yen
 - Bu liste yeniden başlatmalardan sonra da durur.
 - Alt kısımda anlık durum ve ilerleme çubuğu vardır.
 
+### İnternetsiz kurulum (Paket)
+- **Paket Oluştur** butonu tüm programları ve Office'i (Microsoft 365 ProPlus, Türkçe, 64 bit) FS2.exe'nin yanındaki `Paket` klasörüne indirir.
+- `Paket` klasörü varsa FS2 programları oradan, internetsiz kurar; pakette olmayanı internetten indirir.
+- Paketin tarihi sağ üstte görünür (ör. **Paket: 09.12.2026**). Eskiyince yeniden "Paket Oluştur"a basman yeterli.
+- Sürücüler ve Windows Update internet ister; internet yoksa atlanır.
+- Dağıtmak için FS2.exe ile `Paket` klasörünü birlikte zipleyip yükle.
+
 ### Kurulan programlar
 İnternetten son sürümleriyle, "ileri-ileri" olmadan sessizce kurulur:
 
@@ -45,7 +52,7 @@ Aşamalar arasında yeniden başlatma yok. Sadece sürücü veya güncelleme yen
 - **Adobe Reader (Türkçe)** — çevrimdışı Türkçe kurulum, sessiz
 - **K-Lite Codec Pack** — Standard sürüm, codecguide.com'dan son sürüm
 - **AnyDesk** — her zaman son sürüm, sessiz kurulum (otomatik başlat)
-- **Microsoft 365 (Office)** — Office Deployment Tool ile, Türkçe
+- **Microsoft 365 ProPlus (Office)** — Office Deployment Tool ile, Türkçe, sessiz
 - **Dosbil Destek** — uzaktan destek programı
 - **Java 8** — varsayılan olarak **işaretsiz**, istenirse seçilir
 

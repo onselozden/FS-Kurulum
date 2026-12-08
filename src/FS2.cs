@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Net;
 using System.Reflection;
@@ -17,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("FS2")]
 [assembly: AssemblyCompany("Önsel Özden")]
 [assembly: AssemblyCopyright("Hazırlayan: Önsel Özden")]
-[assembly: AssemblyVersion("2.1.0.0")]
-[assembly: AssemblyFileVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.2.0.0")]
+[assembly: AssemblyFileVersion("2.2.0.0")]
 
 static class Program
 {
@@ -213,25 +214,61 @@ abstract class Uygulama
     public string Ad;
     public CheckBox Kutu;
     public Label Durum;
-    public abstract void Kur(Kurucu k);
+    // Paket klasöründeki dosya adı (64/32 bit'e göre değişebilir)
+    public abstract string PaketAdi { get; }
+    // İnternetten indirme adresini bulur
+    public abstract string Url(Kurucu k);
+    // İndirilmiş / paketteki dosyayı sessiz kurar
+    public abstract void Kurulum(Kurucu k, string dosya);
+
+    public virtual void Kur(Kurucu k) { Kurulum(k, k.Al(PaketAdi, () => Url(k))); }
+    public virtual void Hazirla(Kurucu k) { k.PaketeIndir(PaketAdi, Url(k)); }
 }
 
 class Kurucu
 {
     public Action<string> DurumYaz;      // satırdaki durum
     public Action<int> Yuzde;            // -1 = belirsiz
-    public string Klasor;
+    public string Klasor;                // geçici indirme klasörü
+    public string Paket;                 // Paket klasörü (yoksa null)
+    public bool Paketten;                // bu kurulum paketten mi yapıldı
+
+    public string PaketYolu(string ad)
+    {
+        if (Paket == null) return null;
+        string p = Path.Combine(Paket, ad);
+        return File.Exists(p) ? p : null;
+    }
+
+    // Pakette varsa oradan, yoksa internetten
+    public string Al(string ad, Func<string> url)
+    {
+        string p = PaketYolu(ad);
+        if (p != null) { Paketten = true; DurumYaz("Paketten"); return p; }
+        return Indir(url(), ad);
+    }
+
+    public void PaketeIndir(string ad, string url)
+    {
+        Directory.CreateDirectory(Paket);
+        IndirYol(url, Path.Combine(Paket, ad));
+    }
 
     public string Indir(string url, string dosyaAdi)
     {
-        string hedef = Path.Combine(Klasor, dosyaAdi);
+        return IndirYol(url, Path.Combine(Klasor, dosyaAdi));
+    }
+
+    public string IndirYol(string url, string hedef)
+    {
+        string gecici = hedef + ".part";
         var req = (HttpWebRequest)WebRequest.Create(url);
         req.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
         req.AllowAutoRedirect = true;
         req.Timeout = 60000; req.ReadWriteTimeout = 120000;
         using (var resp = (HttpWebResponse)req.GetResponse())
         using (var rs = resp.GetResponseStream())
-        using (var fs = File.Create(hedef))
+        using (var fs = File.Create(gecici))
         {
             long toplam = resp.ContentLength, alinan = 0;
             var buf = new byte[81920]; int n, son = -2;
@@ -246,6 +283,8 @@ class Kurucu
                 else if (son != -1) { son = -1; Yuzde(-1); DurumYaz("İndiriliyor..."); }
             }
         }
+        if (File.Exists(hedef)) File.Delete(hedef);
+        File.Move(gecici, hedef);
         return hedef;
     }
 
@@ -261,7 +300,7 @@ class Kurucu
 
     public int Calistir(string dosya, string arg)
     {
-        Yuzde(-1); DurumYaz("Kuruluyor...");
+        Yuzde(-1); DurumYaz(Paketten ? "Paketten kuruluyor..." : "Kuruluyor...");
         var psi = new ProcessStartInfo(dosya, arg) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(dosya) };
         for (int deneme = 0; ; deneme++)
         {
@@ -280,24 +319,27 @@ class Kurucu
     }
 
     public static bool X64 { get { return Environment.Is64BitOperatingSystem; } }
+    public static string Bit { get { return X64 ? "x64" : "x86"; } }
 }
 
 class Chrome : Uygulama
 {
     public Chrome() { Ad = "Google Chrome"; }
-    public override void Kur(Kurucu k)
+    public override string PaketAdi { get { return "Chrome-" + Kurucu.Bit + ".msi"; } }
+    public override string Url(Kurucu k)
     {
-        string url = Kurucu.X64
+        return Kurucu.X64
             ? "https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi"
             : "https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise.msi";
-        k.MsiKur(k.Indir(url, "chrome.msi"), null);
     }
+    public override void Kurulum(Kurucu k, string dosya) { k.MsiKur(dosya, null); }
 }
 
 class WinRar : Uygulama
 {
     public WinRar() { Ad = "WinRAR (Türkçe)"; }
-    public override void Kur(Kurucu k)
+    public override string PaketAdi { get { return "WinRAR-tr-" + Kurucu.Bit + ".exe"; } }
+    public override string Url(Kurucu k)
     {
         string surum = "723";
         try
@@ -313,9 +355,11 @@ class WinRar : Uygulama
             if (enb > 0) surum = enb.ToString();
         }
         catch { }
-        string dosya = Kurucu.X64 ? "winrar-x64-" + surum + "tr.exe" : "winrar-x32-" + surum + "tr.exe";
-        string exe = k.Indir("https://www.rarlab.com/rar/" + dosya, dosya);
-        int kod = k.Calistir(exe, "/S");
+        return "https://www.rarlab.com/rar/" + (Kurucu.X64 ? "winrar-x64-" : "winrar-x32-") + surum + "tr.exe";
+    }
+    public override void Kurulum(Kurucu k, string dosya)
+    {
+        int kod = k.Calistir(dosya, "/S");
         if (kod != 0) throw new Exception("Kurulum hata kodu: " + kod);
     }
 }
@@ -323,79 +367,154 @@ class WinRar : Uygulama
 class Office : Uygulama
 {
     public Office() { Ad = "Microsoft 365 (Office)"; }
-    public override void Kur(Kurucu k)
+    public override string PaketAdi { get { return "Office"; } }
+    public override string Url(Kurucu k) { return "https://officecdn.microsoft.com/pr/wsus/setup.exe"; }
+    public override void Kurulum(Kurucu k, string dosya) { }
+
+    // Microsoft 365 ProPlus, Türkçe, sessiz
+    static string Xml(string kaynak, bool x64)
     {
-        string setup = k.Indir("https://officecdn.microsoft.com/pr/wsus/setup.exe", "officesetup.exe");
-        string xml =
+        return
             "<Configuration>\r\n" +
-            "  <Add OfficeClientEdition=\"" + (Kurucu.X64 ? "64" : "32") + "\" Channel=\"Current\">\r\n" +
-            "    <Product ID=\"O365BusinessRetail\">\r\n" +
+            "  <Add OfficeClientEdition=\"" + (x64 ? "64" : "32") + "\" Channel=\"Current\"" + (kaynak != null ? " SourcePath=\"" + kaynak + "\"" : "") + ">\r\n" +
+            "    <Product ID=\"O365ProPlusRetail\">\r\n" +
             "      <Language ID=\"tr-tr\" />\r\n" +
             "      <ExcludeApp ID=\"Groove\" />\r\n" +
             "      <ExcludeApp ID=\"Lync\" />\r\n" +
+            "      <ExcludeApp ID=\"Bing\" />\r\n" +
             "    </Product>\r\n" +
             "  </Add>\r\n" +
             "  <Updates Enabled=\"TRUE\" />\r\n" +
             "  <Display Level=\"None\" AcceptEULA=\"TRUE\" />\r\n" +
             "  <Property Name=\"FORCEAPPSHUTDOWN\" Value=\"TRUE\" />\r\n" +
             "</Configuration>\r\n";
-        string cfg = Path.Combine(k.Klasor, "office.xml");
-        File.WriteAllText(cfg, xml, Encoding.UTF8);
-        k.DurumYaz("İndirilip kuruluyor (uzun sürer)...");
+    }
+
+    static string PaketKlasoru(Kurucu k) { return k.Paket == null ? null : Path.Combine(k.Paket, "Office"); }
+
+    static bool PaketteVar(Kurucu k)
+    {
+        string d = PaketKlasoru(k);
+        return d != null && Kurucu.X64 && File.Exists(Path.Combine(d, "setup.exe")) && Directory.Exists(Path.Combine(d, @"Office\Data"));
+    }
+
+    static int Setup(Kurucu k, string setup, string arg, string izle)
+    {
+        var psi = new ProcessStartInfo(setup, arg) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(setup) };
+        using (var p = Process.Start(psi))
+        {
+            while (!p.WaitForExit(2000))
+            {
+                if (izle != null)
+                {
+                    long b = 0;
+                    try { if (Directory.Exists(izle)) foreach (var f in Directory.GetFiles(izle, "*", SearchOption.AllDirectories)) b += new FileInfo(f).Length; } catch { }
+                    k.DurumYaz("İndiriliyor " + (b / 1048576.0 / 1024).ToString("0.00") + " GB");
+                }
+            }
+            return p.ExitCode;
+        }
+    }
+
+    public override void Kur(Kurucu k)
+    {
         k.Yuzde(-1);
-        var psi = new ProcessStartInfo(setup, "/configure \"" + cfg + "\"") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = k.Klasor };
-        int kod;
-        using (var p = Process.Start(psi)) { p.WaitForExit(); kod = p.ExitCode; }
+        string setup, kaynak = null;
+        if (PaketteVar(k))
+        {
+            k.Paketten = true;
+            kaynak = PaketKlasoru(k);
+            setup = Path.Combine(kaynak, "setup.exe");
+            k.DurumYaz("Paketten kuruluyor (uzun sürer)...");
+        }
+        else
+        {
+            setup = k.Indir(Url(k), "officesetup.exe");
+            k.DurumYaz("İndirilip kuruluyor (uzun sürer)...");
+        }
+        string cfg = Path.Combine(k.Klasor, "office.xml");
+        File.WriteAllText(cfg, Xml(kaynak, Kurucu.X64), Encoding.UTF8);
+        int kod = Setup(k, setup, "/configure \"" + cfg + "\"", null);
         if (kod != 0) throw new Exception("Kurulum hata kodu: " + kod);
+    }
+
+    public override void Hazirla(Kurucu k)
+    {
+        string d = PaketKlasoru(k);
+        Directory.CreateDirectory(d);
+        // Eski sürüm dosyaları birikmesin
+        try { if (Directory.Exists(Path.Combine(d, "Office"))) Directory.Delete(Path.Combine(d, "Office"), true); } catch { }
+        k.IndirYol(Url(k), Path.Combine(d, "setup.exe"));
+        string cfg = Path.Combine(k.Klasor, "office-indir.xml");
+        File.WriteAllText(cfg, Xml(d, true), Encoding.UTF8);
+        k.Yuzde(-1);
+        int kod = Setup(k, Path.Combine(d, "setup.exe"), "/download \"" + cfg + "\"", Path.Combine(d, "Office"));
+        if (kod != 0) throw new Exception("İndirme hata kodu: " + kod);
     }
 }
 
 class DosbilDestek : Uygulama
 {
     public DosbilDestek() { Ad = "Dosbil Destek"; }
-
-    public override void Kur(Kurucu k)
-    {
-        string dosya = Kurucu.X64 ? "DosbilDestek-Kurulum.exe" : "DosbilDestek-Kurulum-32bit.exe";
-        string hedef = k.Indir("https://github.com/onselozden/Dosbil-Destek-Indir/releases/latest/download/" + dosya, dosya);
-        // Kurulum exe'si DOSBİL standart ayarlarını (sunucu, anahtar, varsayılanlar) içinde taşır; kendisi sessiz kurar ve bitmesini bekler.
-        k.Calistir(hedef, "");
-    }
+    public override string PaketAdi { get { return Kurucu.X64 ? "DosbilDestek-Kurulum.exe" : "DosbilDestek-Kurulum-32bit.exe"; } }
+    public override string Url(Kurucu k) { return "https://github.com/onselozden/Dosbil-Destek-Indir/releases/latest/download/" + PaketAdi; }
+    // Kurulum exe'si DOSBİL standart ayarlarını (sunucu, anahtar, varsayılanlar) içinde taşır; kendisi sessiz kurar ve bitmesini bekler.
+    public override void Kurulum(Kurucu k, string dosya) { k.Calistir(dosya, ""); }
 }
 
 class Java : Uygulama
 {
     public Java() { Ad = "Java 8"; }
-    public override void Kur(Kurucu k)
+    const string Arg = "/s INSTALL_SILENT=1 AUTO_UPDATE=0 REBOOT=0 SPONSORS=0";
+    const string MsiArg = "ADDLOCAL=FeatureMain,FeatureEnvironment,FeatureJarFileRunWith,FeatureJavaHome";
+    public override string PaketAdi { get { return "Java-" + Kurucu.Bit + ".exe"; } }
+    string MsiAdi { get { return "Java-" + Kurucu.Bit + ".msi"; } }
+
+    public override string Url(Kurucu k)
     {
-        string url = null;
         try
         {
             k.DurumYaz("Son sürüm aranıyor...");
             string html = k.Sayfa("https://www.java.com/en/download/manual.jsp");
             string etiket = Kurucu.X64 ? @"Windows Offline \(64-bit\)" : @"Windows Offline\s*<";
             var m = Regex.Match(html, "href=\"(https://javadl\\.oracle\\.com/webapps/download/AutoDL\\?BundleId=[^\"]+)\"[^>]*>\\s*" + etiket, RegexOptions.IgnoreCase);
-            if (m.Success) url = WebUtility.HtmlDecode(m.Groups[1].Value);
+            if (m.Success) return WebUtility.HtmlDecode(m.Groups[1].Value);
         }
         catch { }
-        if (url == null)
-            url = Kurucu.X64
-                ? "https://javadl.oracle.com/webapps/download/AutoDL?BundleId=254205_0d75e87f2be44001b911a40e63560df4"
-                : "https://javadl.oracle.com/webapps/download/AutoDL?BundleId=254204_0d75e87f2be44001b911a40e63560df4";
+        return Kurucu.X64
+            ? "https://javadl.oracle.com/webapps/download/AutoDL?BundleId=254205_0d75e87f2be44001b911a40e63560df4"
+            : "https://javadl.oracle.com/webapps/download/AutoDL?BundleId=254204_0d75e87f2be44001b911a40e63560df4";
+    }
 
-        try
-        {
-            string exe = k.Indir(url, "java-setup.exe");
-            int kod = k.Calistir(exe, "/s INSTALL_SILENT=1 AUTO_UPDATE=0 REBOOT=0 SPONSORS=0");
-            if (kod != 0 && kod != 3010) throw new Exception("Kurulum hata kodu: " + kod);
-        }
+    static string TemurinUrl { get { return "https://api.adoptium.net/v3/installer/latest/8/ga/windows/" + Kurucu.Bit + "/jre/hotspot/normal/eclipse?project=jdk"; } }
+
+    public override void Kurulum(Kurucu k, string dosya)
+    {
+        int kod = k.Calistir(dosya, Arg);
+        if (kod != 0 && kod != 3010) throw new Exception("Kurulum hata kodu: " + kod);
+    }
+
+    public override void Kur(Kurucu k)
+    {
+        string exe = k.PaketYolu(PaketAdi), msi = k.PaketYolu(MsiAdi);
+        if (exe != null) { k.Paketten = true; Kurulum(k, exe); return; }
+        if (msi != null) { k.Paketten = true; k.MsiKur(msi, MsiArg); return; }
+        try { Kurulum(k, k.Indir(Url(k), "java-setup.exe")); }
         catch
         {
             // Yedek: Eclipse Temurin 8 JRE
             k.DurumYaz("Yedek kaynak deneniyor...");
-            string t = "https://api.adoptium.net/v3/installer/latest/8/ga/windows/" + (Kurucu.X64 ? "x64" : "x86") + "/jre/hotspot/normal/eclipse?project=jdk";
-            string msi = k.Indir(t, "temurin8.msi");
-            k.MsiKur(msi, "ADDLOCAL=FeatureMain,FeatureEnvironment,FeatureJarFileRunWith,FeatureJavaHome");
+            k.MsiKur(k.Indir(TemurinUrl, "temurin8.msi"), MsiArg);
+        }
+    }
+
+    public override void Hazirla(Kurucu k)
+    {
+        try { k.PaketeIndir(PaketAdi, Url(k)); }
+        catch
+        {
+            k.DurumYaz("Yedek kaynak deneniyor...");
+            k.PaketeIndir(MsiAdi, TemurinUrl);
         }
     }
 }
@@ -403,12 +522,12 @@ class Java : Uygulama
 class AdobeReader : Uygulama
 {
     public AdobeReader() { Ad = "Adobe Reader (Türkçe)"; }
-    public override void Kur(Kurucu k)
+    public override string PaketAdi { get { return "AdobeReader-tr.exe"; } }
+    // Türkçe çevrimdışı kurulum (Adobe kurumsal dağıtım)
+    public override string Url(Kurucu k) { return "https://ardownload2.adobe.com/pub/adobe/reader/win/AcrobatDC/2500120693/AcroRdrDC2500120693_tr_TR.exe"; }
+    public override void Kurulum(Kurucu k, string dosya)
     {
-        // Türkçe çevrimdışı kurulum (Adobe kurumsal dağıtım)
-        string url = "https://ardownload2.adobe.com/pub/adobe/reader/win/AcrobatDC/2500120693/AcroRdrDC2500120693_tr_TR.exe";
-        string exe = k.Indir(url, "AcroRdr_tr.exe");
-        int kod = k.Calistir(exe, "/sAll /rs /rps /msi /norestart EULA_ACCEPT=YES");
+        int kod = k.Calistir(dosya, "/sAll /rs /rps /msi /norestart EULA_ACCEPT=YES");
         if (kod != 0 && kod != 3010) throw new Exception("Kurulum hata kodu: " + kod);
     }
 }
@@ -416,7 +535,8 @@ class AdobeReader : Uygulama
 class KLite : Uygulama
 {
     public KLite() { Ad = "K-Lite Codec Pack"; }
-    public override void Kur(Kurucu k)
+    public override string PaketAdi { get { return "K-Lite-Standard.exe"; } }
+    public override string Url(Kurucu k)
     {
         string dosya = "K-Lite_Codec_Pack_2020_Standard.exe";
         try
@@ -427,8 +547,11 @@ class KLite : Uygulama
             if (mm.Success) dosya = mm.Value;
         }
         catch { }
-        string exe = k.Indir("https://files2.codecguide.com/" + dosya, dosya);
-        int kod = k.Calistir(exe, "/verysilent /norestart");
+        return "https://files2.codecguide.com/" + dosya;
+    }
+    public override void Kurulum(Kurucu k, string dosya)
+    {
+        int kod = k.Calistir(dosya, "/verysilent /norestart");
         if (kod != 0 && kod != 3010) throw new Exception("Kurulum hata kodu: " + kod);
     }
 }
@@ -436,14 +559,29 @@ class KLite : Uygulama
 class AnyDesk : Uygulama
 {
     public AnyDesk() { Ad = "AnyDesk"; }
-    public override void Kur(Kurucu k)
+    public override string PaketAdi { get { return "AnyDesk.exe"; } }
+    // download.anydesk.com/AnyDesk.exe her zaman son sürüm
+    public override string Url(Kurucu k) { return "https://download.anydesk.com/AnyDesk.exe"; }
+    public override void Kurulum(Kurucu k, string dosya)
     {
-        // download.anydesk.com/AnyDesk.exe her zaman son sürüm
-        string exe = k.Indir("https://download.anydesk.com/AnyDesk.exe", "AnyDesk.exe");
         string hedef = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "AnyDesk");
-        int kod = k.Calistir(exe, "--install \"" + hedef + "\" --start-with-win --create-shortcuts --silent");
+        int kod = k.Calistir(dosya, "--install \"" + hedef + "\" --start-with-win --create-shortcuts --silent");
         if (kod != 0) throw new Exception("Kurulum hata kodu: " + kod);
     }
+}
+
+// Paket klasörü (exe'nin yanında) + tarih
+static class PaketBilgi
+{
+    public static string Klasor { get { return Path.Combine(Application.StartupPath, "Paket"); } }
+    static string Dosya { get { return Path.Combine(Klasor, "paket.txt"); } }
+    public static bool Var { get { try { return Directory.Exists(Klasor) && Directory.GetFileSystemEntries(Klasor).Length > 0; } catch { return false; } } }
+    public static string Tarih()
+    {
+        try { foreach (var s in File.ReadAllLines(Dosya)) if (s.StartsWith("Tarih=")) return s.Substring(6).Trim(); } catch { }
+        return null;
+    }
+    public static void TarihYaz() { try { File.WriteAllText(Dosya, "Tarih=" + DateTime.Now.ToString("dd.MM.yyyy") + "\r\n"); } catch { } }
 }
 
 
@@ -485,8 +623,8 @@ class Bolum : Panel
     {
         Location = new Point(x, y); Size = new Size(w, h);
         DoubleBuffered = true;
-        Baslik = new Label { Text = baslik, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Location = new Point(12, 10), Size = new Size(w - 24, 22) };
-        Durum = new Label { Text = "Bekliyor", Font = new Font("Segoe UI", 8.5f), Location = new Point(12, 32), Size = new Size(w - 24, 18) };
+        Baslik = new Label { Text = baslik, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Location = new Point(12, 10), Size = new Size(w - 24, 22), BackColor = Color.Transparent };
+        Durum = new Label { Text = "Bekliyor", Font = new Font("Segoe UI", 8.5f), Location = new Point(12, 32), Size = new Size(w - 24, 18), BackColor = Color.Transparent };
         Controls.Add(Baslik); Controls.Add(Durum);
     }
 
@@ -494,7 +632,7 @@ class Bolum : Panel
     {
         Liste = new ListView
         {
-            Location = new Point(10, y), Size = new Size(Width - 20, Height - y - 10),
+            Location = new Point(10, y), Size = new Size(Width - 20, Height - y - 12),
             View = View.Details, HeaderStyle = ColumnHeaderStyle.None, FullRowSelect = true,
             BorderStyle = BorderStyle.None, ShowItemToolTips = true, Font = new Font("Segoe UI", 8.5f)
         };
@@ -511,12 +649,30 @@ class Bolum : Panel
         return it;
     }
 
+    public static GraphicsPath Yuvarlak(RectangleF r, float yaricap)
+    {
+        float d = yaricap * 2;
+        var yol = new GraphicsPath();
+        yol.AddArc(r.X, r.Y, d, d, 180, 90);
+        yol.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        yol.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        yol.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        yol.CloseFigure();
+        return yol;
+    }
+
+    // Köşeleri yuvarlak kart
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
         if (T == null) return;
-        using (var p = new Pen(Aktif ? T.Vurgu : T.Kenar, Aktif ? 2 : 1))
-            e.Graphics.DrawRectangle(p, Aktif ? 1 : 0, Aktif ? 1 : 0, Width - (Aktif ? 2 : 1), Height - (Aktif ? 2 : 1));
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var yol = Yuvarlak(new RectangleF(1f, 1f, Width - 3f, Height - 3f), 12))
+        {
+            using (var f = new SolidBrush(T.Kart)) g.FillPath(f, yol);
+            using (var p = new Pen(Aktif ? T.Vurgu : T.Kenar, Aktif ? 2f : 1f)) g.DrawPath(p, yol);
+        }
     }
 }
 
@@ -531,8 +687,9 @@ class AnaForm : Form
     ToolStripMenuItem miAcik, miKoyu;
     Label lblBaslik, lblAlt, lblIslem;
     Bolum b1, b2, b3;
-    Button btnBaslat;
-    Button[] tbtn = new Button[3];
+    YuvarlakButon btnBaslat, btnPaket;
+    YuvarlakButon[] tbtn = new YuvarlakButon[3];
+    Label lblPaket;
     bool[] acik = { true, true, true };
     ProgressBar pbIslem;
     List<Satir> programlar = new List<Satir>();
@@ -563,9 +720,11 @@ class AnaForm : Form
         int y0 = 22;
         Controls.Add(new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Location = new Point(20, y0 + 2), Size = new Size(38, 38) });
         lblBaslik = new Label { Text = "FS2", Font = new Font("Segoe UI", 14f, FontStyle.Bold), Location = new Point(66, y0), AutoSize = true };
-        lblAlt = new Label { Text = "Sürücüler, programlar ve Windows Update olabildiğince aynı anda kurulur. Gerekirse en sonda bir kez yeniden başlatır.", Font = new Font("Segoe UI", 8.5f), Location = new Point(68, y0 + 26), AutoSize = true };
+        lblAlt = new Label { Text = "Sürücü, program ve Windows Update aynı anda kurulur; gerekirse en sonda bir kez yeniden başlatır.", Font = new Font("Segoe UI", 8.5f), Location = new Point(68, y0 + 26), AutoSize = true };
         Controls.Add(lblBaslik); Controls.Add(lblAlt);
         Controls.Add(new Label { Text = "Önsel", Font = new Font("Segoe UI", 9f, FontStyle.Bold), Location = new Point(W - 130, y0 + 2), Size = new Size(110, 20), TextAlign = ContentAlignment.MiddleRight, Tag = "soluk" });
+        lblPaket = new Label { Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Location = new Point(W - 300, y0 + 25), Size = new Size(280, 18), TextAlign = ContentAlignment.MiddleRight };
+        Controls.Add(lblPaket);
 
         // Üstte aç/kapa butonları
         int ty = y0 + 50;
@@ -573,8 +732,7 @@ class AnaForm : Form
         for (int i = 0; i < 3; i++)
         {
             int ii = i;
-            var tb = new Button { Location = new Point(20 + i * (BW + GAP), ty), Size = new Size(BW, 34), FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter, Tag = tad[i] };
-            tb.FlatAppearance.BorderSize = 1;
+            var tb = new YuvarlakButon { Location = new Point(20 + i * (BW + GAP), ty), Size = new Size(BW, 34), Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), Tag = tad[i] };
             tb.Click += delegate { if (!calisiyor) BolumAc(ii, !acik[ii]); };
             tbtn[i] = tb; Controls.Add(tb);
         }
@@ -610,16 +768,20 @@ class AnaForm : Form
         Controls.Add(b1); Controls.Add(b2); Controls.Add(b3);
 
         int y = by + BH + 12;
-        lblIslem = new Label { Text = "Hazır", Location = new Point(20, y), Size = new Size(W - 40, 20) };
-        pbIslem = new ProgressBar { Location = new Point(20, y + 22), Size = new Size(W - 40 - 170, 26) };
-        btnBaslat = new Button { Text = "Başlat", Location = new Point(W - 20 - 150, y + 16), Size = new Size(150, 34), FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), ForeColor = Color.White };
-        btnBaslat.FlatAppearance.BorderSize = 0;
+        lblIslem = new Label { Text = "Hazır", Location = new Point(20, y + 4), Size = new Size(W - 40 - 330, 20) };
+        pbIslem = new ProgressBar { Location = new Point(20, y + 30), Size = new Size(W - 40 - 330, 8) };
+        btnPaket = new YuvarlakButon { Text = "Paket Oluştur", Location = new Point(W - 20 - 150 - 12 - 150, y + 6), Size = new Size(150, 38), Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
+        btnPaket.Click += delegate { PaketOlustur(); };
+        btnBaslat = new YuvarlakButon { Text = "Başlat", Location = new Point(W - 20 - 150, y + 6), Size = new Size(150, 38), Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) };
         btnBaslat.Click += delegate { if (restartBekliyor) RestartIptal(); else IlkBaslat(); };
-        Controls.AddRange(new Control[] { lblIslem, pbIslem, btnBaslat });
+        btnBaslat.EnabledChanged += delegate { ButonRenkleri(); };
+        btnPaket.EnabledChanged += delegate { ButonRenkleri(); };
+        Controls.AddRange(new Control[] { lblIslem, pbIslem, btnPaket, btnBaslat });
         Controls.Add(menu);
 
-        ClientSize = new Size(W, btnBaslat.Bottom + 16);   // ~980 x 560: 1366x768'e sığar
+        ClientSize = new Size(W, btnBaslat.Bottom + 18);   // ~980 x 560: 1366x768'e sığar
         TemaUygula(Ayar.Oku("Tema", "acik") == "koyu" ? Tema.KoyuT : Tema.Acik, false);
+        PaketGoster();
 
         sayac = new System.Windows.Forms.Timer { Interval = 1000 };
         sayac.Tick += delegate
@@ -673,6 +835,7 @@ class AnaForm : Form
     {
         calisiyor = k;
         btnBaslat.Enabled = !k;
+        btnPaket.Enabled = !k;
         foreach (var tb in tbtn) tb.Enabled = !k;
         foreach (var s in programlar) s.Kutu.Enabled = !k && acik[1];
     }
@@ -696,9 +859,9 @@ class AnaForm : Form
         {
             var tb = tbtn[i];
             tb.Text = (tb.Tag as string) + (acik[i] ? "  ✓ Açık" : "  ✕ Kapalı");
-            tb.BackColor = acik[i] ? tema.Vurgu : tema.Kart;
-            tb.ForeColor = acik[i] ? Color.White : tema.Soluk;
-            tb.FlatAppearance.BorderColor = acik[i] ? tema.Vurgu : tema.Kenar;
+            tb.Zemin = acik[i] ? tema.Vurgu : (tema.Koyu ? Color.FromArgb(36, 41, 50) : Color.FromArgb(228, 231, 236));
+            tb.Yazi = acik[i] ? Color.White : tema.Soluk;
+            tb.Invalidate();
             bol[i].Baslik.ForeColor = acik[i] ? tema.Yazi : tema.Soluk;
             foreach (Control c in bol[i].Controls)
                 if ("aciklama".Equals(c.Tag)) c.ForeColor = acik[i] ? tema.Soluk : tema.Kenar;
@@ -724,11 +887,18 @@ class AnaForm : Form
 
     void Akis()
     {
-        InternetBekle();
+        string paket = PaketBilgi.Var ? PaketBilgi.Klasor : null;
+        // Paket yoksa internet beklenir; paket varsa kısa kontrol, yoksa internetsiz devam
+        bool net = InternetBekle(paket == null ? 60 : 3);
         bool[] gerek = { false };
 
         bool surucuSec = Secili(b1.Kutu);
         bool updSec = Secili(b3.Kutu);
+        if (!net)
+        {
+            if (surucuSec) { surucuSec = false; Kaydet(b1, "bilgi", "İnternet yok, sürücüler atlandı"); }
+            if (updSec) { updSec = false; Kaydet(b3, "bilgi", "İnternet yok, güncellemeler atlandı"); }
+        }
         var secProg = programlar.FindAll(s => Secili(s.Kutu));
         var hafif = secProg.FindAll(s => !(s.Uyg is Office));
         var office = secProg.Find(s => s.Uyg is Office);
@@ -748,7 +918,7 @@ class AnaForm : Form
                 if (r == null) UI(() => BolumDurum(b1, "✗ Hata", "hata"));
                 else { if (r.Restart) gerek[0] = true; UI(() => BolumDurum(b1, r.Bulunan == 0 ? "✓ Eksik sürücü yok" : "✓ " + r.Kurulan + "/" + r.Bulunan + " sürücü kuruldu", "ok")); }
             }
-            else UI(() => BolumDurum(b1, "Atlandı", "bekle"));
+            else UI(() => BolumDurum(b1, net ? "Atlandı" : "Atlandı (internet yok)", "bekle"));
 
             if (updSec)
             {
@@ -757,15 +927,15 @@ class AnaForm : Form
                 if (r == null) UI(() => BolumDurum(b3, "✗ Hata", "hata"));
                 else { if (r.Restart) gerek[0] = true; UI(() => BolumDurum(b3, r.Bulunan == 0 ? "✓ Windows güncel" : "✓ " + r.Kurulan + "/" + r.Bulunan + " güncelleme kuruldu", "ok")); }
             }
-            else UI(() => BolumDurum(b3, "Atlandı", "bekle"));
+            else UI(() => BolumDurum(b3, net ? "Atlandı" : "Atlandı (internet yok)", "bekle"));
         }) { IsBackground = true };
         tWU.Start();
 
         // İş kolu 2 (bu iş parçacığı): Programlar — önce hafifler, sonra Office. WU koluyla aynı anda.
         if (secProg.Count > 0) UI(() => BolumDurum(b2, "Sürüyor...", "aktif"));
         int progOk = 0;
-        foreach (var s in hafif) { if (ProgramKur(s, klasor, true)) progOk++; }
-        if (office != null) { if (ProgramKur(office, klasor, true)) progOk++; }
+        foreach (var s in hafif) { if (ProgramKur(s, klasor, paket, true)) progOk++; }
+        if (office != null) { if (ProgramKur(office, klasor, paket, true)) progOk++; }
         if (secProg.Count > 0) { int okk = progOk, top = secProg.Count; UI(() => BolumDurum(b2, "✓ " + okk + "/" + top + " program kuruldu", "ok")); }
         else UI(() => BolumDurum(b2, "Atlandı", "bekle"));
 
@@ -775,12 +945,13 @@ class AnaForm : Form
     }
 
     // Tek bir programı kurar (rapor + satır durumu); başarılıysa true
-    bool ProgramKur(Satir s, string klasor, bool sessiz)
+    bool ProgramKur(Satir s, string klasor, string paket, bool sessiz)
     {
         var ss = s;
         var k = new Kurucu
         {
             Klasor = klasor,
+            Paket = paket,
             DurumYaz = msg => UI(() => { ss.Durum.Text = msg; if (!sessiz) lblIslem.Text = ss.Ad + ": " + msg; }),
             Yuzde = p => { if (!sessiz) UI(() => Ilerleme(p)); }
         };
@@ -788,7 +959,7 @@ class AnaForm : Form
         try
         {
             ss.Uyg.Kur(k);
-            Kaydet(b2, "ok", ss.Ad + " kuruldu");
+            Kaydet(b2, "ok", ss.Ad + (k.Paketten ? " kuruldu (paketten)" : " kuruldu"));
             UI(() => { ss.Durum.Text = "✓ Kuruldu"; Renk(ss.Durum, "ok"); });
             return true;
         }
@@ -832,14 +1003,98 @@ class AnaForm : Form
         }
     }
 
-    void InternetBekle()
+    bool InternetBekle(int deneme)
     {
-        for (int i = 0; i < 60; i++)
+        for (int i = 0; i < deneme; i++)
         {
-            try { Dns.GetHostEntry("www.microsoft.com"); return; } catch { }
+            try { Dns.GetHostEntry("www.microsoft.com"); return true; } catch { }
             UI(() => lblIslem.Text = "İnternet bağlantısı bekleniyor...");
             Thread.Sleep(3000);
         }
+        return false;
+    }
+
+    // ---- Paket (internetsiz kurulum) ----
+
+    void PaketGoster()
+    {
+        if (lblPaket == null || tema == null) return;
+        string t = PaketBilgi.Tarih();
+        if (t != null) { lblPaket.Text = "Paket: " + t; lblPaket.ForeColor = tema.Vurgu; }
+        else if (PaketBilgi.Var) { lblPaket.Text = "Paket: yarım (tarih yok)"; lblPaket.ForeColor = tema.Hata; }
+        else { lblPaket.Text = "Paket yok · programlar internetten"; lblPaket.ForeColor = tema.Soluk; }
+    }
+
+    void PaketOlustur()
+    {
+        if (MessageBox.Show(this, "Tüm programlar ve Office (Microsoft 365 ProPlus, Türkçe, 64 bit) FS2.exe'nin yanındaki \"Paket\" klasörüne indirilecek. Office ile birlikte yaklaşık 4 GB tutar.\n\nPaket klasörünü FS2.exe ile birlikte zipleyip dağıtabilirsin. Paket varsa FS2 programları internetsiz kurar.\n\nDevam edilsin mi?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        try { Directory.CreateDirectory(PaketBilgi.Klasor); }
+        catch (Exception ex) { MessageBox.Show(this, "Paket klasörü oluşturulamadı: " + ex.Message, Text); return; }
+        b2.Liste.Items.Clear();
+        foreach (var s in programlar) { s.Durum.Text = "Bekliyor"; Renk(s.Durum, "bekle"); }
+        Kilitle(true);
+        var th = new Thread(() =>
+        {
+            SetThreadExecutionState(0x80000000 | 0x00000001);
+            string tmp = Path.Combine(Path.GetTempPath(), "FS2-paket");
+            try { Directory.CreateDirectory(tmp); } catch { }
+            UI(() => { BolumDurum(b2, "Paket hazırlanıyor...", "aktif"); pbIslem.Style = ProgressBarStyle.Marquee; lblIslem.Text = "Paket hazırlanıyor (Office uzun sürer)..."; });
+            InternetBekle(60);
+            int ok = 0;
+            var sira = programlar.FindAll(x => !(x.Uyg is Office));
+            sira.AddRange(programlar.FindAll(x => x.Uyg is Office));
+            foreach (var s in sira)
+            {
+                var ss = s;
+                var k = new Kurucu
+                {
+                    Klasor = tmp, Paket = PaketBilgi.Klasor,
+                    DurumYaz = msg => UI(() => ss.Durum.Text = msg),
+                    Yuzde = p => { }
+                };
+                UI(() => { Renk(ss.Durum, "aktif"); ss.Durum.Text = "Başlıyor..."; });
+                try
+                {
+                    ss.Uyg.Hazirla(k);
+                    ok++;
+                    Kaydet(b2, "ok", ss.Ad + " pakete eklendi");
+                    UI(() => { ss.Durum.Text = "✓ Pakette"; Renk(ss.Durum, "ok"); });
+                }
+                catch (Exception ex)
+                {
+                    Kaydet(b2, "hata", ss.Ad + " indirilemedi: " + ex.Message);
+                    UI(() => { ss.Durum.Text = "✗ Hata"; Renk(ss.Durum, "hata"); });
+                }
+            }
+            try { Directory.Delete(tmp, true); } catch { }
+            if (ok > 0) PaketBilgi.TarihYaz();
+            int okk = ok, top = sira.Count;
+            UI(() =>
+            {
+                BolumDurum(b2, "✓ " + okk + "/" + top + " program pakette", okk == top ? "ok" : "hata");
+                pbIslem.Style = ProgressBarStyle.Continuous; pbIslem.Value = 100;
+                lblIslem.Text = "Paket hazır. FS2.exe ile Paket klasörünü birlikte zipleyip Drive'a yükle.";
+                Renk(lblIslem, "ok");
+                PaketGoster();
+                Kilitle(false);
+                foreach (var s in programlar) s.Kutu.Enabled = acik[1];
+                SetThreadExecutionState(0x80000000);
+            });
+        }) { IsBackground = true };
+        th.Start();
+    }
+
+    void ButonRenkleri()
+    {
+        if (tema == null || btnBaslat == null) return;
+        bool koyu = tema.Koyu;
+        Color pasifZemin = koyu ? Color.FromArgb(36, 41, 50) : Color.FromArgb(228, 231, 236);
+        Color pasifYazi = koyu ? Color.FromArgb(95, 103, 117) : Color.FromArgb(155, 162, 175);
+        btnBaslat.Zemin = btnBaslat.Enabled ? tema.Vurgu : pasifZemin;
+        btnBaslat.Yazi = btnBaslat.Enabled ? Color.White : pasifYazi;
+        btnPaket.Zemin = btnPaket.Enabled ? (koyu ? Color.FromArgb(27, 38, 58) : Color.FromArgb(226, 235, 255)) : pasifZemin;
+        btnPaket.Yazi = btnPaket.Enabled ? (koyu ? Color.FromArgb(90, 150, 255) : tema.Vurgu) : pasifYazi;
+        btnBaslat.Invalidate(); btnPaket.Invalidate();
     }
 
     void Ilerleme(int p)
@@ -925,7 +1180,7 @@ class AnaForm : Form
         foreach (Control c in Controls) if ("soluk".Equals(c.Tag)) c.ForeColor = t.Soluk;
         foreach (var b in new[] { b1, b2, b3 })
         {
-            b.T = t; b.BackColor = t.Kart; b.Baslik.ForeColor = t.Yazi;
+            b.T = t; b.BackColor = t.Zemin; b.Baslik.ForeColor = t.Yazi;
             Renk(b.Durum, b.Durum.Tag as string ?? "bekle");
             foreach (Control c in b.Controls) if ("aciklama".Equals(c.Tag)) c.BackColor = t.Kart;
             b.Liste.BackColor = t.Kart; b.Liste.ForeColor = t.Yazi;
@@ -937,7 +1192,8 @@ class AnaForm : Form
             b.Invalidate();
         }
         foreach (var s in programlar) { s.Kutu.BackColor = t.Kart; s.Durum.BackColor = t.Kart; Renk(s.Durum, s.Durum.Tag as string ?? "bekle"); }
-        btnBaslat.BackColor = t.Vurgu;
+        ButonRenkleri();
+        PaketGoster();
         ToggleGorsel();
         if (kaydet) Ayar.Yaz("Tema", t.Koyu ? "koyu" : "acik");
     }
@@ -985,11 +1241,54 @@ class HakkindaForm : Form
         var ik = Logo.Ikon(); if (ik != null) Icon = ik;
         var pb = new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(80, 80), Location = new Point(130, 20) };
         var ad = new Label { Text = "FS2", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 108), Size = new Size(340, 28) };
-        var sur = new Label { Text = "Sürüm 2.1", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
+        var sur = new Label { Text = "Sürüm 2.2", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
         var haz = new Label { Text = "Hazırlayan: Önsel Özden", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 166), Size = new Size(340, 24) };
-        var tamam = new Button { Text = "Tamam", DialogResult = DialogResult.OK, Size = new Size(100, 32), Location = new Point(120, 210), FlatStyle = FlatStyle.Flat, BackColor = t.Vurgu, ForeColor = Color.White };
-        tamam.FlatAppearance.BorderSize = 0;
+        var tamam = new YuvarlakButon { Text = "Tamam", DialogResult = DialogResult.OK, Size = new Size(100, 34), Location = new Point(120, 208), Zemin = t.Vurgu, Yazi = Color.White };
         AcceptButton = tamam; CancelButton = tamam;
         Controls.AddRange(new Control[] { pb, ad, sur, haz, tamam });
+    }
+}
+
+class YuvarlakButon : Button
+{
+    public Color Zemin = Color.FromArgb(10, 92, 255), Yazi = Color.White;
+    public int Yaricap = 9;
+    bool ustunde, basili;
+
+    public YuvarlakButon()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        FlatStyle = FlatStyle.Flat;
+        FlatAppearance.BorderSize = 0;
+        Cursor = Cursors.Hand;
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { ustunde = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { ustunde = false; basili = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { basili = true; Invalidate(); base.OnMouseDown(e); }
+    protected override void OnMouseUp(MouseEventArgs e) { basili = false; Invalidate(); base.OnMouseUp(e); }
+    protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+
+    static Color Ton(Color c, int d)
+    {
+        return Color.FromArgb(c.A, Math.Max(0, Math.Min(255, c.R + d)), Math.Max(0, Math.Min(255, c.G + d)), Math.Max(0, Math.Min(255, c.B + d)));
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Parent != null ? Parent.BackColor : BackColor);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Color z = Zemin;
+        if (Enabled && basili) z = Ton(z, -18);
+        else if (Enabled && ustunde) z = Ton(z, 14);
+        using (var yol = Bolum.Yuvarlak(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Yaricap))
+        using (var f = new SolidBrush(z)) g.FillPath(f, yol);
+        TextRenderer.DrawText(g, Text, Font, ClientRectangle, Yazi, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+        if (Focused && ShowFocusCues)
+        {
+            var fr = ClientRectangle; fr.Inflate(-4, -4);
+            ControlPaint.DrawFocusRectangle(g, fr);
+        }
     }
 }
