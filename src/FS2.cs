@@ -53,10 +53,10 @@ static class Program
 
 class Tema
 {
-    public Color Zemin, Kart, Yazi, Soluk, Vurgu, Kenar, Basari, Hata;
+    public Color Zemin, Kart, Yazi, Soluk, Vurgu, Kenar, Basari, Hata, Uyari;
     public bool Koyu;
-    public static readonly Tema Acik = new Tema { Zemin = Color.FromArgb(245, 247, 250), Kart = Color.White, Yazi = Color.FromArgb(20, 24, 31), Soluk = Color.FromArgb(110, 118, 130), Vurgu = Color.FromArgb(10, 92, 255), Kenar = Color.FromArgb(220, 224, 230), Basari = Color.FromArgb(0, 140, 70), Hata = Color.FromArgb(200, 40, 40), Koyu = false };
-    public static readonly Tema KoyuT = new Tema { Zemin = Color.FromArgb(20, 24, 31), Kart = Color.FromArgb(32, 37, 46), Yazi = Color.FromArgb(235, 238, 243), Soluk = Color.FromArgb(150, 158, 170), Vurgu = Color.FromArgb(40, 115, 255), Kenar = Color.FromArgb(55, 62, 74), Basari = Color.FromArgb(60, 200, 120), Hata = Color.FromArgb(255, 90, 90), Koyu = true };
+    public static readonly Tema Acik = new Tema { Zemin = Color.FromArgb(245, 247, 250), Kart = Color.White, Yazi = Color.FromArgb(20, 24, 31), Soluk = Color.FromArgb(110, 118, 130), Vurgu = Color.FromArgb(10, 92, 255), Kenar = Color.FromArgb(220, 224, 230), Basari = Color.FromArgb(0, 140, 70), Hata = Color.FromArgb(200, 40, 40), Uyari = Color.FromArgb(205, 115, 0), Koyu = false };
+    public static readonly Tema KoyuT = new Tema { Zemin = Color.FromArgb(20, 24, 31), Kart = Color.FromArgb(32, 37, 46), Yazi = Color.FromArgb(235, 238, 243), Soluk = Color.FromArgb(150, 158, 170), Vurgu = Color.FromArgb(40, 115, 255), Kenar = Color.FromArgb(55, 62, 74), Basari = Color.FromArgb(60, 200, 120), Hata = Color.FromArgb(255, 90, 90), Uyari = Color.FromArgb(255, 170, 60), Koyu = true };
 }
 
 static class Logo
@@ -222,6 +222,8 @@ abstract class Uygulama
     public abstract void Kurulum(Kurucu k, string dosya);
 
     public virtual void Kur(Kurucu k) { Kurulum(k, k.Al(PaketAdi, () => Url(k))); }
+    // Pakette kurulum dosyası var mı (offline kurulabilir mi)
+    public virtual bool Pakette(string paket) { return paket != null && File.Exists(Path.Combine(paket, PaketAdi)); }
     public virtual void Hazirla(Kurucu k) { k.PaketeIndir(PaketAdi, Url(k)); }
 }
 
@@ -392,11 +394,14 @@ class Office : Uygulama
 
     static string PaketKlasoru(Kurucu k) { return k.Paket == null ? null : Path.Combine(k.Paket, "Office"); }
 
-    static bool PaketteVar(Kurucu k)
+    static bool PaketteVar(Kurucu k) { return OfficeVar(k.Paket); }
+    static bool OfficeVar(string paket)
     {
-        string d = PaketKlasoru(k);
-        return d != null && Kurucu.X64 && File.Exists(Path.Combine(d, "setup.exe")) && Directory.Exists(Path.Combine(d, @"Office\Data"));
+        if (paket == null || !Kurucu.X64) return false;
+        string d = Path.Combine(paket, "Office");
+        return File.Exists(Path.Combine(d, "setup.exe")) && Directory.Exists(Path.Combine(d, @"Office\Data"));
     }
+    public override bool Pakette(string paket) { return OfficeVar(paket); }
 
     static int Setup(Kurucu k, string setup, string arg, string izle)
     {
@@ -469,6 +474,7 @@ class Java : Uygulama
     const string MsiArg = "ADDLOCAL=FeatureMain,FeatureEnvironment,FeatureJarFileRunWith,FeatureJavaHome";
     public override string PaketAdi { get { return "Java-" + Kurucu.Bit + ".exe"; } }
     string MsiAdi { get { return "Java-" + Kurucu.Bit + ".msi"; } }
+    public override bool Pakette(string paket) { return paket != null && (File.Exists(Path.Combine(paket, PaketAdi)) || File.Exists(Path.Combine(paket, MsiAdi))); }
 
     public override string Url(Kurucu k)
     {
@@ -751,8 +757,8 @@ class AnaForm : Form
         foreach (Uygulama u in new Uygulama[] { new Chrome(), new WinRar(), new AdobeReader(), new KLite(), new AnyDesk(), new Office(), new DosbilDestek(), new Java() })
         {
             var s = new Satir { Ad = u.Ad, Uyg = u };
-            s.Kutu = new CheckBox { Text = u.Ad, Location = new Point(12, ry), Size = new Size(170, 22), Checked = !(u is Java) };
-            s.Durum = new Label { Text = "", Location = new Point(192, ry + 3), Size = new Size(BW - 204, 20), TextAlign = ContentAlignment.MiddleRight, Font = new Font("Segoe UI", 8.5f) };
+            s.Kutu = new CheckBox { Text = u.Ad, Location = new Point(12, ry), Size = new Size(158, 22), Checked = !(u is Java) };
+            s.Durum = new Label { Text = "", Location = new Point(170, ry + 3), Size = new Size(BW - 182, 20), TextAlign = ContentAlignment.MiddleRight, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
             u.Kutu = s.Kutu; u.Durum = s.Durum;
             b2.Controls.Add(s.Kutu); b2.Controls.Add(s.Durum);
             programlar.Add(s);
@@ -1023,6 +1029,19 @@ class AnaForm : Form
         if (t != null) { lblPaket.Text = "Paket: " + t; lblPaket.ForeColor = tema.Vurgu; }
         else if (PaketBilgi.Var) { lblPaket.Text = "Paket: yarım (tarih yok)"; lblPaket.ForeColor = tema.Hata; }
         else { lblPaket.Text = "Paket yok · programlar internetten"; lblPaket.ForeColor = tema.Soluk; }
+        if (!calisiyor) KurulumTuru();
+    }
+
+    // Her programın yanında: paketteyse "Offline kurulur" (yeşil), değilse "Sadece online" (turuncu)
+    void KurulumTuru()
+    {
+        string paket = PaketBilgi.Var ? PaketBilgi.Klasor : null;
+        foreach (var s in programlar)
+        {
+            bool off = s.Uyg.Pakette(paket);
+            s.Durum.Text = off ? "Offline kurulur" : "Sadece online";
+            Renk(s.Durum, off ? "offline" : "online");
+        }
     }
 
     void PaketOlustur()
@@ -1201,7 +1220,7 @@ class AnaForm : Form
     void Renk(Label l, string tur)
     {
         l.Tag = tur;
-        l.ForeColor = tur == "ok" ? tema.Basari : tur == "hata" ? tema.Hata : tur == "aktif" ? tema.Vurgu : tur == "yazi" ? tema.Yazi : tema.Soluk;
+        l.ForeColor = tur == "ok" || tur == "offline" ? tema.Basari : tur == "hata" ? tema.Hata : tur == "online" ? tema.Uyari : tur == "aktif" ? tema.Vurgu : tur == "yazi" ? tema.Yazi : tema.Soluk;
     }
 }
 
