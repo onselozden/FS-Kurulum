@@ -823,7 +823,7 @@ class AnaForm : Form
         {
             var s = new Satir { Ad = u.Ad, Uyg = u };
             var ss = s;
-            s.Kutu = new CheckBox { Text = u.Ad, Location = new Point(14, ry), Size = new Size(180, 22), Checked = !(u is Java) };
+            s.Kutu = new CheckBox { Text = u.Ad, Location = new Point(14, ry), Size = new Size(180, 22), Checked = Varsayilan(u) };
             s.Mod = new Secici { Location = new Point(200, ry), Size = new Size(132, 22) };
             s.Mod.Istek += off => ModIstek(ss, off);
             s.Durum = new Label { Text = "", Location = new Point(344, ry + 2), Size = new Size(250, 20), TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
@@ -924,13 +924,16 @@ class AnaForm : Form
         foreach (var s in programlar) { s.Kutu.Enabled = !k && acik[1]; s.Mod.Enabled = !k && !s.Indiriliyor; s.Guncelle.Enabled = !k && !s.Indiriliyor; }
     }
 
+    // Varsayılan işaretli programlar: Chrome, WinRAR, Dosbil Destek, Office
+    static bool Varsayilan(Uygulama u) { return u is Chrome || u is WinRar || u is DosbilDestek || u is Office; }
+
     // Üst butonla bir bölümü aç/kapa
     void BolumAc(int idx, bool on)
     {
         acik[idx] = on;
         if (idx == 0) b1.Kutu.Checked = on;
         else if (idx == 2) b3.Kutu.Checked = on;
-        else foreach (var p in programlar) p.Kutu.Checked = on && !(p.Uyg is Java);
+        else foreach (var p in programlar) p.Kutu.Checked = on && Varsayilan(p.Uyg);
         ToggleGorsel();
     }
 

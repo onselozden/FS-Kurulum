@@ -57,7 +57,9 @@ Aşamalar arasında yeniden başlatma yok. Sadece sürücü veya güncelleme yen
 - **AnyDesk** — her zaman son sürüm, sessiz kurulum (otomatik başlat)
 - **Microsoft 365 ProPlus (Office)** — Office Deployment Tool ile, Türkçe, sessiz
 - **Dosbil Destek** — uzaktan destek programı
-- **Java 8** — varsayılan olarak **işaretsiz**, istenirse seçilir
+- **Java 8**
+
+Varsayılan işaretli gelenler: **Chrome, WinRAR, Dosbil Destek, Office**. Adobe Reader, K-Lite, AnyDesk ve Java işaretsiz gelir.
 
 İstediğini seç, istemediğinin tikini kaldır; atlanır.
 
