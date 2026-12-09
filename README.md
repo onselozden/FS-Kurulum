@@ -1,4 +1,4 @@
-# FS2 (v2.5)
+# FS2 (v2.6)
 
 Format sonrası bir bilgisayarı tek tıkla kullanıma hazır hale getiren Windows programı. Sürücüleri, temel programları ve Windows güncellemelerini sırayla kurar; gereksiz yere yeniden başlatmaz — her şeyi kurar, yalnızca gerekiyorsa en sonda bir kez yeniden başlatır.
 
@@ -45,7 +45,7 @@ Aşamalar arasında yeniden başlatma yok. Sadece sürücü veya güncelleme yen
   - **Paketi güncelle** butonu paketi yeniden indirir, tarihi yenilenir.
 - Office paketi: Microsoft 365 ProPlus, Türkçe, 64 bit, soru sormadan kurulur (~4 GB).
 - Sürücüler ve Windows Update internet ister; internet yoksa atlanır.
-- FS2 klasörünü (FS2.exe + Paket) USB'ye/NAS'a kopyalayıp her yerde kullanabilirsin. Exe kurulumlar NAS'tan/flaştan doğrudan çalışır; NAS'taki msi'ler (Chrome) ve Office önce bilgisayara kopyalanır.
+- FS2 klasörünü (FS2.exe + Paket) USB'ye/NAS'a kopyalayıp her yerde kullanabilirsin. Exe kurulumlar NAS'tan/flaştan doğrudan çalışır; Chrome paketi exe olarak iner; sadece eski msi paketleri ve Office önce bilgisayara kopyalanır.
 
 ### Kurulan programlar
 İnternetten son sürümleriyle, "ileri-ileri" olmadan sessizce kurulur:

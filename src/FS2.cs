@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("FS2")]
 [assembly: AssemblyCompany("Önsel Özden")]
 [assembly: AssemblyCopyright("Hazırlayan: Önsel Özden")]
-[assembly: AssemblyVersion("2.5.0.0")]
-[assembly: AssemblyFileVersion("2.5.0.0")]
+[assembly: AssemblyVersion("2.6.0.0")]
+[assembly: AssemblyFileVersion("2.6.0.0")]
 
 static class Program
 {
@@ -384,14 +384,60 @@ class Kurucu
 class Chrome : Uygulama
 {
     public Chrome() { Ad = "Google Chrome"; }
-    public override string PaketAdi { get { return "Chrome-" + Kurucu.Bit + ".msi"; } }
+    // Pakette çevrimdışı exe (NAS'tan doğrudan çalışır); eski paketlerdeki msi de desteklenir
+    public override string PaketAdi { get { return "Chrome-" + Kurucu.Bit + ".exe"; } }
+    string MsiAdi { get { return "Chrome-" + Kurucu.Bit + ".msi"; } }
+
+    // Online kurulum: msi (bu bilgisayara iner)
     public override string Url(Kurucu k)
     {
         return Kurucu.X64
             ? "https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi"
             : "https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise.msi";
     }
-    public override void Kurulum(Kurucu k, string dosya) { k.MsiKur(dosya, null); }
+    // Paket: çevrimdışı exe kurulum (tüm kullanıcılar)
+    static string ExeUrl
+    {
+        get
+        {
+            const string bas = "https://dl.google.com/tag/s/appguid%3D%7B8A69D345-D564-463C-AFF1-A69D9E530F96%7D%26iid%3D%7B00000000-0000-0000-0000-000000000000%7D%26lang%3Dtr%26browser%3D4%26usagestats%3D0%26appname%3DGoogle%2520Chrome%26needsadmin%3Dtrue%26ap%3D";
+            return Kurucu.X64
+                ? bas + "x64-stable-statsdef_1%26installdataindex%3Dempty/update2/installers/ChromeStandaloneSetup64.exe"
+                : bas + "stable-arch_x86-statsdef_1%26installdataindex%3Dempty/update2/installers/ChromeStandaloneSetup.exe";
+        }
+    }
+
+    public override void Kurulum(Kurucu k, string dosya)
+    {
+        if (dosya.EndsWith(".msi", StringComparison.OrdinalIgnoreCase)) { k.MsiKur(dosya, null); return; }
+        int kod = k.Calistir(dosya, "/silent /install");
+        if (kod != 0) throw new Exception("Kurulum hata kodu: " + kod);
+    }
+
+    public override bool Pakette(string paket) { return paket != null && (File.Exists(Path.Combine(paket, PaketAdi)) || File.Exists(Path.Combine(paket, MsiAdi))); }
+
+    public override void Kur(Kurucu k)
+    {
+        string exe = k.PaketYolu(PaketAdi), msi = k.PaketYolu(MsiAdi);
+        if (exe != null) { k.Paketten = true; Kurulum(k, exe); return; }
+        if (msi != null) { k.Paketten = true; Kurulum(k, k.Yerel(msi)); return; }
+        Kurulum(k, k.Indir(Url(k), "chrome.msi"));
+    }
+
+    public override void Hazirla(Kurucu k)
+    {
+        try
+        {
+            k.PaketeIndir(PaketAdi, ExeUrl);
+            // exe indiyse eski msi'ye gerek yok
+            try { string m = Path.Combine(k.Paket, MsiAdi); if (File.Exists(m)) File.Delete(m); } catch { }
+        }
+        catch
+        {
+            k.DurumYaz("Yedek kaynak (msi) deneniyor...");
+            k.PaketeIndir(MsiAdi, Url(k));
+        }
+    }
 }
 
 class WinRar : Uygulama
@@ -1402,7 +1448,7 @@ class HakkindaForm : Form
         var ik = Logo.Ikon(); if (ik != null) Icon = ik;
         var pb = new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(80, 80), Location = new Point(130, 20) };
         var ad = new Label { Text = "FS2", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 108), Size = new Size(340, 28) };
-        var sur = new Label { Text = "Sürüm 2.5", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
+        var sur = new Label { Text = "Sürüm 2.6", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
         var haz = new Label { Text = "Hazırlayan: Önsel Özden", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 166), Size = new Size(340, 24) };
         var tamam = new YuvarlakButon { Text = "Tamam", DialogResult = DialogResult.OK, Size = new Size(100, 34), Location = new Point(120, 208), Zemin = t.Vurgu, Yazi = Color.White };
         AcceptButton = tamam; CancelButton = tamam;
