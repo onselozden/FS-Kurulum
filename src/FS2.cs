@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("FS2")]
 [assembly: AssemblyCompany("Önsel Özden")]
 [assembly: AssemblyCopyright("Hazırlayan: Önsel Özden")]
-[assembly: AssemblyVersion("2.4.0.0")]
-[assembly: AssemblyFileVersion("2.4.0.0")]
+[assembly: AssemblyVersion("2.5.0.0")]
+[assembly: AssemblyFileVersion("2.5.0.0")]
 
 static class Program
 {
@@ -261,10 +261,11 @@ class Kurucu
         catch { return false; }
     }
 
-    // Paketteki kurulum dosyasını önce bu bilgisayara kopyalar (NAS'tan doğrudan çalıştırmak sorun çıkarır:
-    // Windows Installer ağ paylaşımına erişemez, ağdan exe çalıştırma uyarısı vb.)
+    // Paketteki kurulum dosyası: exe'ler olduğu yerden (NAS/flaş) doğrudan çalışır.
+    // Sadece NAS'taki msi'ler önce bu bilgisayara kopyalanır (Windows Installer servisi ağ paylaşımına erişemez).
     public string Yerel(string kaynak)
     {
+        if (!AgYolu(kaynak) || !kaynak.EndsWith(".msi", StringComparison.OrdinalIgnoreCase)) return kaynak;
         DurumYaz("Paketten kopyalanıyor...");
         Directory.CreateDirectory(Klasor);
         string hedef = Path.Combine(Klasor, Path.GetFileName(kaynak));
@@ -1401,7 +1402,7 @@ class HakkindaForm : Form
         var ik = Logo.Ikon(); if (ik != null) Icon = ik;
         var pb = new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(80, 80), Location = new Point(130, 20) };
         var ad = new Label { Text = "FS2", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 108), Size = new Size(340, 28) };
-        var sur = new Label { Text = "Sürüm 2.4", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
+        var sur = new Label { Text = "Sürüm 2.5", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
         var haz = new Label { Text = "Hazırlayan: Önsel Özden", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 166), Size = new Size(340, 24) };
         var tamam = new YuvarlakButon { Text = "Tamam", DialogResult = DialogResult.OK, Size = new Size(100, 34), Location = new Point(120, 208), Zemin = t.Vurgu, Yazi = Color.White };
         AcceptButton = tamam; CancelButton = tamam;
