@@ -593,7 +593,8 @@ static class PaketBilgi
     }
     public static string Tarih(string anahtar)
     {
-        lock (kilit) { string t; return Oku().TryGetValue(anahtar, out t) ? t : null; }
+        // v2.2 paketlerinde tek ortak tarih vardı ("Tarih=..."); program tarihi yoksa onu kullan
+        lock (kilit) { var d = Oku(); string t; return d.TryGetValue(anahtar, out t) || d.TryGetValue("Tarih", out t) ? t : null; }
     }
     public static void TarihYaz(string anahtar)
     {
