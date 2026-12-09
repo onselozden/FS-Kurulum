@@ -1,4 +1,4 @@
-# FS2 (v2.2)
+# FS2 (v2.3)
 
 Format sonrası bir bilgisayarı tek tıkla kullanıma hazır hale getiren Windows programı. Sürücüleri, temel programları ve Windows güncellemelerini sırayla kurar; gereksiz yere yeniden başlatmaz — her şeyi kurar, yalnızca gerekiyorsa en sonda bir kez yeniden başlatır.
 
@@ -37,12 +37,15 @@ Aşamalar arasında yeniden başlatma yok. Sadece sürücü veya güncelleme yen
 - Bu liste yeniden başlatmalardan sonra da durur.
 - Alt kısımda anlık durum ve ilerleme çubuğu vardır.
 
-### İnternetsiz kurulum (Paket)
-- **Paket Oluştur** butonu tüm programları ve Office'i (Microsoft 365 ProPlus, Türkçe, 64 bit) FS2.exe'nin yanındaki `Paket` klasörüne indirir.
-- `Paket` klasörü varsa FS2 programları oradan, internetsiz kurar; pakette olmayanı internetten indirir.
-- Paketin tarihi sağ üstte görünür (ör. **Paket: 09.12.2026**). Eskiyince yeniden "Paket Oluştur"a basman yeterli.
+### Online / Offline (internetsiz kurulum)
+- Pencere: üstte geniş **Programlar** kartı, altta yan yana **Sürücüler** ve **Windows Update**.
+- Her programın yanında **Online | Offline** seçici var.
+  - **Offline**'a basınca o programın paketi FS2.exe'nin yanındaki `Paket` klasörüne iner; yanında **Paket indirildi · tarih** yazar (yeşil). Program paketten, internetsiz kurulur.
+  - **Online**'da program internetten, en son sürümüyle kurulur (turuncu). İndirilmiş paket silinmez, sonra tekrar Offline'a alınabilir.
+  - **Paketi güncelle** butonu paketi yeniden indirir, tarihi yenilenir.
+- Office paketi: Microsoft 365 ProPlus, Türkçe, 64 bit, soru sormadan kurulur (~4 GB).
 - Sürücüler ve Windows Update internet ister; internet yoksa atlanır.
-- Dağıtmak için FS2.exe ile `Paket` klasörünü birlikte zipleyip yükle.
+- FS2 klasörünü (FS2.exe + Paket) USB'ye/NAS'a kopyalayıp her yerde kullanabilirsin.
 
 ### Kurulan programlar
 İnternetten son sürümleriyle, "ileri-ileri" olmadan sessizce kurulur:

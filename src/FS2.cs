@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("FS2")]
 [assembly: AssemblyCompany("Önsel Özden")]
 [assembly: AssemblyCopyright("Hazırlayan: Önsel Özden")]
-[assembly: AssemblyVersion("2.2.0.0")]
-[assembly: AssemblyFileVersion("2.2.0.0")]
+[assembly: AssemblyVersion("2.3.0.0")]
+[assembly: AssemblyFileVersion("2.3.0.0")]
 
 static class Program
 {
@@ -445,16 +445,19 @@ class Office : Uygulama
 
     public override void Hazirla(Kurucu k)
     {
-        string d = PaketKlasoru(k);
-        Directory.CreateDirectory(d);
-        // Eski sürüm dosyaları birikmesin
-        try { if (Directory.Exists(Path.Combine(d, "Office"))) Directory.Delete(Path.Combine(d, "Office"), true); } catch { }
-        k.IndirYol(Url(k), Path.Combine(d, "setup.exe"));
+        // Yeni paket ayrı klasöre iner; başarılı olursa eskisinin yerine geçer
+        string d = PaketKlasoru(k), yeni = d + "-yeni";
+        try { if (Directory.Exists(yeni)) Directory.Delete(yeni, true); } catch { }
+        Directory.CreateDirectory(yeni);
+        Directory.CreateDirectory(k.Klasor);
+        k.IndirYol(Url(k), Path.Combine(yeni, "setup.exe"));
         string cfg = Path.Combine(k.Klasor, "office-indir.xml");
-        File.WriteAllText(cfg, Xml(d, true), Encoding.UTF8);
+        File.WriteAllText(cfg, Xml(yeni, true), Encoding.UTF8);
         k.Yuzde(-1);
-        int kod = Setup(k, Path.Combine(d, "setup.exe"), "/download \"" + cfg + "\"", Path.Combine(d, "Office"));
-        if (kod != 0) throw new Exception("İndirme hata kodu: " + kod);
+        int kod = Setup(k, Path.Combine(yeni, "setup.exe"), "/download \"" + cfg + "\"", Path.Combine(yeni, "Office"));
+        if (kod != 0) { try { Directory.Delete(yeni, true); } catch { } throw new Exception("İndirme hata kodu: " + kod); }
+        if (Directory.Exists(d)) Directory.Delete(d, true);
+        Directory.Move(yeni, d);
     }
 }
 
@@ -579,19 +582,31 @@ class AnyDesk : Uygulama
 // Paket klasörü (exe'nin yanında) + tarih
 static class PaketBilgi
 {
+    static readonly object kilit = new object();
     public static string Klasor { get { return Path.Combine(Application.StartupPath, "Paket"); } }
     static string Dosya { get { return Path.Combine(Klasor, "paket.txt"); } }
-    public static bool Var { get { try { return Directory.Exists(Klasor) && Directory.GetFileSystemEntries(Klasor).Length > 0; } catch { return false; } } }
-    public static string Tarih()
+    static Dictionary<string, string> Oku()
     {
-        try { foreach (var s in File.ReadAllLines(Dosya)) if (s.StartsWith("Tarih=")) return s.Substring(6).Trim(); } catch { }
-        return null;
+        var d = new Dictionary<string, string>();
+        try { foreach (var s in File.ReadAllLines(Dosya)) { int i = s.IndexOf('='); if (i > 0) d[s.Substring(0, i).Trim()] = s.Substring(i + 1).Trim(); } } catch { }
+        return d;
     }
-    public static void TarihYaz() { try { File.WriteAllText(Dosya, "Tarih=" + DateTime.Now.ToString("dd.MM.yyyy") + "\r\n"); } catch { } }
+    public static string Tarih(string anahtar)
+    {
+        lock (kilit) { string t; return Oku().TryGetValue(anahtar, out t) ? t : null; }
+    }
+    public static void TarihYaz(string anahtar)
+    {
+        lock (kilit)
+        {
+            var d = Oku();
+            d[anahtar] = DateTime.Now.ToString("dd.MM.yyyy");
+            var sb = new StringBuilder();
+            foreach (var kv in d) sb.Append(kv.Key).Append('=').Append(kv.Value).Append("\r\n");
+            try { Directory.CreateDirectory(Klasor); File.WriteAllText(Dosya, sb.ToString()); } catch { }
+        }
+    }
 }
-
-
-// ---------- Ana pencere ----------
 
 class Satir
 {
@@ -599,6 +614,54 @@ class Satir
     public CheckBox Kutu;
     public Label Durum;
     public Uygulama Uyg;
+    public Secici Mod;              // Online / Offline
+    public YuvarlakButon Guncelle;  // Paketi güncelle
+    public bool Indiriliyor, OfflineKur;
+    public string Anahtar { get { return Uyg.GetType().Name; } }
+}
+
+// Online | Offline seçici (yuvarlak, iki parçalı)
+class Secici : Control
+{
+    bool offline;
+    public Color Zemin = Color.FromArgb(228, 231, 236), OnlineRenk = Color.FromArgb(205, 115, 0), OfflineRenk = Color.FromArgb(0, 140, 70), Soluk = Color.Gray;
+    public event Action<bool> Istek;   // true = Offline istendi
+    public bool Offline { get { return offline; } set { offline = value; Invalidate(); } }
+
+    public Secici()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        Cursor = Cursors.Hand;
+        Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+    }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (!Enabled) return;
+        bool ist = e.X >= Width / 2;
+        if (ist != offline && Istek != null) Istek(ist);
+    }
+    protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Bolum.Arka(this));
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        float r = (Height - 1) / 2f;
+        using (var yol = Bolum.Yuvarlak(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), r))
+        using (var f = new SolidBrush(Zemin)) g.FillPath(f, yol);
+        int yarim = Width / 2;
+        var sec = offline ? new RectangleF(yarim + 1.5f, 2.5f, Width - yarim - 4.5f, Height - 5.5f) : new RectangleF(2.5f, 2.5f, yarim - 4f, Height - 5.5f);
+        Color renk = offline ? OfflineRenk : OnlineRenk;
+        if (!Enabled) renk = Color.FromArgb(120, renk);
+        using (var yol = Bolum.Yuvarlak(sec, (sec.Height) / 2f))
+        using (var f = new SolidBrush(renk)) g.FillPath(f, yol);
+        var tf = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
+        TextRenderer.DrawText(g, "Online", Font, new Rectangle(0, 0, yarim, Height), offline ? Soluk : Color.White, tf);
+        TextRenderer.DrawText(g, "Offline", Font, new Rectangle(yarim, 0, Width - yarim, Height), offline ? Color.White : Soluk, tf);
+    }
 }
 
 // Yapılanların kalıcı raporu (yeniden başlatmalardan sonra da görünür)
@@ -634,11 +697,12 @@ class Bolum : Panel
         Controls.Add(Baslik); Controls.Add(Durum);
     }
 
-    public void ListeEkle(int y)
+    public void ListeEkle(int y) { ListeEkle(10, y, Width - 20, Height - y - 12); }
+    public void ListeEkle(int x, int y, int w, int h)
     {
         Liste = new ListView
         {
-            Location = new Point(10, y), Size = new Size(Width - 20, Height - y - 12),
+            Location = new Point(x, y), Size = new Size(w, h),
             View = View.Details, HeaderStyle = ColumnHeaderStyle.None, FullRowSelect = true,
             BorderStyle = BorderStyle.None, ShowItemToolTips = true, Font = new Font("Segoe UI", 8.5f)
         };
@@ -653,6 +717,14 @@ class Bolum : Panel
         Liste.Items.Add(it);
         it.EnsureVisible();
         return it;
+    }
+
+    // Kart içindeki kontrolün arka rengi (kartın rengi)
+    public static Color Arka(Control c)
+    {
+        var b = c.Parent as Bolum;
+        if (b != null && b.T != null) return b.T.Kart;
+        return c.Parent != null ? c.Parent.BackColor : c.BackColor;
     }
 
     public static GraphicsPath Yuvarlak(RectangleF r, float yaricap)
@@ -693,9 +765,9 @@ class AnaForm : Form
     ToolStripMenuItem miAcik, miKoyu;
     Label lblBaslik, lblAlt, lblIslem;
     Bolum b1, b2, b3;
-    YuvarlakButon btnBaslat, btnPaket;
+    YuvarlakButon btnBaslat;
     YuvarlakButon[] tbtn = new YuvarlakButon[3];
-    Label lblPaket;
+    int indirme;   // süren paket indirmeleri
     bool[] acik = { true, true, true };
     ProgressBar pbIslem;
     List<Satir> programlar = new List<Satir>();
@@ -722,72 +794,74 @@ class AnaForm : Form
         menu.Items.Add(mTema); menu.Items.Add(mHak);
         MainMenuStrip = menu;
 
-        const int W = 938, BW = 290, GAP = 14, BH = 320;
+        const int W = 938, GAP = 14, PW = W - 40, PH = 266, AW = (W - 40 - GAP) / 2, AH = 160;
         int y0 = 22;
         Controls.Add(new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Location = new Point(20, y0 + 2), Size = new Size(38, 38) });
         lblBaslik = new Label { Text = "FS2", Font = new Font("Segoe UI", 14f, FontStyle.Bold), Location = new Point(66, y0), AutoSize = true };
         lblAlt = new Label { Text = "Sürücü, program ve Windows Update aynı anda kurulur; gerekirse en sonda bir kez yeniden başlatır.", Font = new Font("Segoe UI", 8.5f), Location = new Point(68, y0 + 26), AutoSize = true };
         Controls.Add(lblBaslik); Controls.Add(lblAlt);
         Controls.Add(new Label { Text = "Önsel", Font = new Font("Segoe UI", 9f, FontStyle.Bold), Location = new Point(W - 130, y0 + 2), Size = new Size(110, 20), TextAlign = ContentAlignment.MiddleRight, Tag = "soluk" });
-        lblPaket = new Label { Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Location = new Point(W - 300, y0 + 25), Size = new Size(280, 18), TextAlign = ContentAlignment.MiddleRight };
-        Controls.Add(lblPaket);
 
-        // Üstte aç/kapa butonları
-        int ty = y0 + 50;
-        string[] tad = { "① Sürücüler", "② Programlar", "③ Windows Update" };
+        // Üstte aç/kapa butonları (soldan: Programlar, Sürücüler, Windows Update)
+        int ty = y0 + 50, TBW = (W - 40 - 2 * GAP) / 3;
+        string[] tad = { "Sürücüler", "Programlar", "Windows Update" };
+        int[] sira = { 1, 0, 2 };
         for (int i = 0; i < 3; i++)
         {
             int ii = i;
-            var tb = new YuvarlakButon { Location = new Point(20 + i * (BW + GAP), ty), Size = new Size(BW, 34), Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), Tag = tad[i] };
+            var tb = new YuvarlakButon { Location = new Point(20 + sira[i] * (TBW + GAP), ty), Size = new Size(TBW, 34), Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), Tag = tad[i] };
             tb.Click += delegate { if (!calisiyor) BolumAc(ii, !acik[ii]); };
             tbtn[i] = tb; Controls.Add(tb);
         }
 
-        int by = ty + 44;
-        b1 = new Bolum("1 · Sürücüler", 20, by, BW, BH);
-        b2 = new Bolum("2 · Programlar", 20 + BW + GAP, by, BW, BH);
-        b3 = new Bolum("3 · Windows Update", 20 + 2 * (BW + GAP), by, BW, BH);
-
-        b1.Kutu = new CheckBox { Checked = true, Visible = false };
-        b1.Controls.Add(b1.Kutu);
-        b1.Controls.Add(new Label { Text = "Eksik sürücüleri Windows Update'ten bulur ve kurar.", Location = new Point(12, 54), Size = new Size(BW - 24, 36), Font = new Font("Segoe UI", 8.5f), Tag = "aciklama" });
-        b1.ListeEkle(94);
-
-        int ry = 52;
+        // Üstte geniş Programlar kartı
+        int py = ty + 44;
+        b2 = new Bolum("Programlar", 20, py, PW, PH);
+        int ry = 54;
         foreach (Uygulama u in new Uygulama[] { new Chrome(), new WinRar(), new AdobeReader(), new KLite(), new AnyDesk(), new Office(), new DosbilDestek(), new Java() })
         {
             var s = new Satir { Ad = u.Ad, Uyg = u };
-            s.Kutu = new CheckBox { Text = u.Ad, Location = new Point(12, ry), Size = new Size(158, 22), Checked = !(u is Java) };
-            s.Durum = new Label { Text = "", Location = new Point(170, ry + 3), Size = new Size(BW - 182, 20), TextAlign = ContentAlignment.MiddleRight, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
+            var ss = s;
+            s.Kutu = new CheckBox { Text = u.Ad, Location = new Point(14, ry), Size = new Size(180, 22), Checked = !(u is Java) };
+            s.Mod = new Secici { Location = new Point(200, ry), Size = new Size(132, 22) };
+            s.Mod.Istek += off => ModIstek(ss, off);
+            s.Durum = new Label { Text = "", Location = new Point(344, ry + 2), Size = new Size(250, 20), TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
+            s.Guncelle = new YuvarlakButon { Text = "Paketi güncelle", Location = new Point(598, ry - 1), Size = new Size(112, 24), Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Yaricap = 11, Visible = false };
+            s.Guncelle.Click += delegate { PaketIndir(ss); };
             u.Kutu = s.Kutu; u.Durum = s.Durum;
-            b2.Controls.Add(s.Kutu); b2.Controls.Add(s.Durum);
+            b2.Controls.Add(s.Kutu); b2.Controls.Add(s.Mod); b2.Controls.Add(s.Durum); b2.Controls.Add(s.Guncelle);
             programlar.Add(s);
-            ry += 25;
+            ry += 26;
         }
-        b2.ListeEkle(ry + 6);
+        b2.ListeEkle(724, 54, PW - 734, PH - 66);
 
+        // Altta yan yana: Sürücüler, Windows Update
+        int ay = py + PH + 12;
+        b1 = new Bolum("Sürücüler", 20, ay, AW, AH);
+        b3 = new Bolum("Windows Update", 20 + AW + GAP, ay, AW, AH);
+        b1.Kutu = new CheckBox { Checked = true, Visible = false };
+        b1.Controls.Add(b1.Kutu);
+        b1.Controls.Add(new Label { Text = "Eksik sürücüleri Windows Update'ten bulur ve kurar.", Location = new Point(12, 52), Size = new Size(AW - 24, 18), Font = new Font("Segoe UI", 8.5f), Tag = "aciklama" });
+        b1.ListeEkle(72);
         b3.Kutu = new CheckBox { Checked = true, Visible = false };
         b3.Controls.Add(b3.Kutu);
-        b3.Controls.Add(new Label { Text = "Eksik Windows güncellemelerini kurar.", Location = new Point(12, 54), Size = new Size(BW - 24, 36), Font = new Font("Segoe UI", 8.5f), Tag = "aciklama" });
-        b3.ListeEkle(94);
+        b3.Controls.Add(new Label { Text = "Eksik Windows güncellemelerini kurar.", Location = new Point(12, 52), Size = new Size(AW - 24, 18), Font = new Font("Segoe UI", 8.5f), Tag = "aciklama" });
+        b3.ListeEkle(72);
 
-        Controls.Add(b1); Controls.Add(b2); Controls.Add(b3);
+        Controls.Add(b2); Controls.Add(b1); Controls.Add(b3);
 
-        int y = by + BH + 12;
-        lblIslem = new Label { Text = "Hazır", Location = new Point(20, y + 4), Size = new Size(W - 40 - 330, 20) };
-        pbIslem = new ProgressBar { Location = new Point(20, y + 30), Size = new Size(W - 40 - 330, 8) };
-        btnPaket = new YuvarlakButon { Text = "Paket Oluştur", Location = new Point(W - 20 - 150 - 12 - 150, y + 6), Size = new Size(150, 38), Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
-        btnPaket.Click += delegate { PaketOlustur(); };
+        int y = ay + AH + 12;
+        lblIslem = new Label { Text = "Hazır", Location = new Point(20, y + 4), Size = new Size(W - 40 - 170, 20) };
+        pbIslem = new ProgressBar { Location = new Point(20, y + 30), Size = new Size(W - 40 - 170, 8) };
         btnBaslat = new YuvarlakButon { Text = "Başlat", Location = new Point(W - 20 - 150, y + 6), Size = new Size(150, 38), Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) };
         btnBaslat.Click += delegate { if (restartBekliyor) RestartIptal(); else IlkBaslat(); };
         btnBaslat.EnabledChanged += delegate { ButonRenkleri(); };
-        btnPaket.EnabledChanged += delegate { ButonRenkleri(); };
-        Controls.AddRange(new Control[] { lblIslem, pbIslem, btnPaket, btnBaslat });
+        Controls.AddRange(new Control[] { lblIslem, pbIslem, btnBaslat });
         Controls.Add(menu);
 
         ClientSize = new Size(W, btnBaslat.Bottom + 18);   // ~980 x 560: 1366x768'e sığar
         TemaUygula(Ayar.Oku("Tema", "acik") == "koyu" ? Tema.KoyuT : Tema.Acik, false);
-        PaketGoster();
+        foreach (var s in programlar) SatirGoster(s);
 
         sayac = new System.Windows.Forms.Timer { Interval = 1000 };
         sayac.Tick += delegate
@@ -832,7 +906,11 @@ class AnaForm : Form
         if (MessageBox.Show(this, "Kurulum başlayacak. Hepsi kurulduktan sonra, yalnızca gerekiyorsa bir kez yeniden başlatılacak. Açık dosyaları kaydet.\n\nDevam edilsin mi?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         try { Directory.CreateDirectory(Durum.Klasor); foreach (var f in Directory.GetFiles(Durum.Klasor, "rapor*.txt")) File.Delete(f); } catch { }
         foreach (var b in new[] { b1, b2, b3 }) b.Liste.Items.Clear();
-        foreach (var s in programlar) { s.Durum.Text = s.Kutu.Checked ? "Bekliyor" : ""; Renk(s.Durum, "bekle"); }
+        foreach (var s in programlar)
+        {
+            s.OfflineKur = s.Mod.Offline;
+            if (s.Kutu.Checked) { s.Durum.Text = "Bekliyor"; Renk(s.Durum, "bekle"); s.Guncelle.Visible = false; }
+        }
         Kilitle(true);
         Calistir();
     }
@@ -840,10 +918,9 @@ class AnaForm : Form
     void Kilitle(bool k)
     {
         calisiyor = k;
-        btnBaslat.Enabled = !k;
-        btnPaket.Enabled = !k;
+        btnBaslat.Enabled = !k && indirme == 0;
         foreach (var tb in tbtn) tb.Enabled = !k;
-        foreach (var s in programlar) s.Kutu.Enabled = !k && acik[1];
+        foreach (var s in programlar) { s.Kutu.Enabled = !k && acik[1]; s.Mod.Enabled = !k && !s.Indiriliyor; s.Guncelle.Enabled = !k && !s.Indiriliyor; }
     }
 
     // Üst butonla bir bölümü aç/kapa
@@ -893,19 +970,18 @@ class AnaForm : Form
 
     void Akis()
     {
-        string paket = PaketBilgi.Var ? PaketBilgi.Klasor : null;
-        // Paket yoksa internet beklenir; paket varsa kısa kontrol, yoksa internetsiz devam
-        bool net = InternetBekle(paket == null ? 60 : 3);
-        bool[] gerek = { false };
-
         bool surucuSec = Secili(b1.Kutu);
         bool updSec = Secili(b3.Kutu);
+        var secProg = programlar.FindAll(s => Secili(s.Kutu));
+        // Online kurulacak program varsa internet beklenir; hepsi offline ise kısa kontrol, yoksa internetsiz devam
+        bool net = InternetBekle(secProg.Exists(s => !s.OfflineKur) ? 60 : 3);
+        bool[] gerek = { false };
+
         if (!net)
         {
             if (surucuSec) { surucuSec = false; Kaydet(b1, "bilgi", "İnternet yok, sürücüler atlandı"); }
             if (updSec) { updSec = false; Kaydet(b3, "bilgi", "İnternet yok, güncellemeler atlandı"); }
         }
-        var secProg = programlar.FindAll(s => Secili(s.Kutu));
         var hafif = secProg.FindAll(s => !(s.Uyg is Office));
         var office = secProg.Find(s => s.Uyg is Office);
 
@@ -940,8 +1016,8 @@ class AnaForm : Form
         // İş kolu 2 (bu iş parçacığı): Programlar — önce hafifler, sonra Office. WU koluyla aynı anda.
         if (secProg.Count > 0) UI(() => BolumDurum(b2, "Sürüyor...", "aktif"));
         int progOk = 0;
-        foreach (var s in hafif) { if (ProgramKur(s, klasor, paket, true)) progOk++; }
-        if (office != null) { if (ProgramKur(office, klasor, paket, true)) progOk++; }
+        foreach (var s in hafif) { if (ProgramKur(s, klasor, s.OfflineKur ? PaketBilgi.Klasor : null, true)) progOk++; }
+        if (office != null) { if (ProgramKur(office, klasor, office.OfflineKur ? PaketBilgi.Klasor : null, true)) progOk++; }
         if (secProg.Count > 0) { int okk = progOk, top = secProg.Count; UI(() => BolumDurum(b2, "✓ " + okk + "/" + top + " program kuruldu", "ok")); }
         else UI(() => BolumDurum(b2, "Atlandı", "bekle"));
 
@@ -1022,82 +1098,69 @@ class AnaForm : Form
 
     // ---- Paket (internetsiz kurulum) ----
 
-    void PaketGoster()
+    // Satırın Online/Offline durumu ve paket bilgisi
+    void SatirGoster(Satir s)
     {
-        if (lblPaket == null || tema == null) return;
-        string t = PaketBilgi.Tarih();
-        if (t != null) { lblPaket.Text = "Paket: " + t; lblPaket.ForeColor = tema.Vurgu; }
-        else if (PaketBilgi.Var) { lblPaket.Text = "Paket: yarım (tarih yok)"; lblPaket.ForeColor = tema.Hata; }
-        else { lblPaket.Text = "Paket yok · programlar internetten"; lblPaket.ForeColor = tema.Soluk; }
-        if (!calisiyor) KurulumTuru();
+        if (s.Indiriliyor || tema == null) return;
+        bool pk = s.Uyg.Pakette(PaketBilgi.Klasor);
+        string kayit = Ayar.Oku("Mod_" + s.Anahtar, "");
+        bool off = pk && (kayit == "offline" || kayit == "");
+        string t = PaketBilgi.Tarih(s.Anahtar);
+        s.Mod.Offline = off;
+        s.Guncelle.Visible = pk && !calisiyor;
+        if (off) { s.Durum.Text = "Paket indirildi" + (t != null ? " · " + t : ""); Renk(s.Durum, "offline"); }
+        else { s.Durum.Text = "Online kurulur" + (pk && t != null ? "  (paket " + t + ")" : ""); Renk(s.Durum, "online"); }
     }
 
-    // Her programın yanında: paketteyse "Offline kurulur" (yeşil), değilse "Sadece online" (turuncu)
-    void KurulumTuru()
+    void ModIstek(Satir s, bool offline)
     {
-        string paket = PaketBilgi.Var ? PaketBilgi.Klasor : null;
-        foreach (var s in programlar)
-        {
-            bool off = s.Uyg.Pakette(paket);
-            s.Durum.Text = off ? "Offline kurulur" : "Sadece online";
-            Renk(s.Durum, off ? "offline" : "online");
-        }
+        if (calisiyor || s.Indiriliyor) return;
+        if (!offline) { Ayar.Yaz("Mod_" + s.Anahtar, "online"); SatirGoster(s); return; }   // paket silinmez
+        if (s.Uyg.Pakette(PaketBilgi.Klasor)) { Ayar.Yaz("Mod_" + s.Anahtar, "offline"); SatirGoster(s); return; }
+        PaketIndir(s);
     }
 
-    void PaketOlustur()
+    // Tek programın paketini indirir / günceller
+    void PaketIndir(Satir s)
     {
-        if (MessageBox.Show(this, "Tüm programlar ve Office (Microsoft 365 ProPlus, Türkçe, 64 bit) FS2.exe'nin yanındaki \"Paket\" klasörüne indirilecek. Office ile birlikte yaklaşık 4 GB tutar.\n\nPaket klasörünü FS2.exe ile birlikte zipleyip dağıtabilirsin. Paket varsa FS2 programları internetsiz kurar.\n\nDevam edilsin mi?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        try { Directory.CreateDirectory(PaketBilgi.Klasor); }
-        catch (Exception ex) { MessageBox.Show(this, "Paket klasörü oluşturulamadı: " + ex.Message, Text); return; }
-        b2.Liste.Items.Clear();
-        foreach (var s in programlar) { s.Durum.Text = "Bekliyor"; Renk(s.Durum, "bekle"); }
-        Kilitle(true);
+        if (calisiyor || s.Indiriliyor) return;
+        var ss = s;
+        ss.Indiriliyor = true; indirme++;
+        btnBaslat.Enabled = false;
+        ss.Mod.Enabled = false; ss.Guncelle.Enabled = false;
+        ss.Durum.Text = "Paket indiriliyor..."; Renk(ss.Durum, "aktif");
         var th = new Thread(() =>
         {
             SetThreadExecutionState(0x80000000 | 0x00000001);
-            string tmp = Path.Combine(Path.GetTempPath(), "FS2-paket");
-            try { Directory.CreateDirectory(tmp); } catch { }
-            UI(() => { BolumDurum(b2, "Paket hazırlanıyor...", "aktif"); pbIslem.Style = ProgressBarStyle.Marquee; lblIslem.Text = "Paket hazırlanıyor (Office uzun sürer)..."; });
-            InternetBekle(60);
-            int ok = 0;
-            var sira = programlar.FindAll(x => !(x.Uyg is Office));
-            sira.AddRange(programlar.FindAll(x => x.Uyg is Office));
-            foreach (var s in sira)
+            string tmp = Path.Combine(Path.GetTempPath(), "FS2-paket-" + ss.Anahtar);
+            string hata = null;
+            try
             {
-                var ss = s;
+                Directory.CreateDirectory(tmp);
                 var k = new Kurucu
                 {
                     Klasor = tmp, Paket = PaketBilgi.Klasor,
-                    DurumYaz = msg => UI(() => ss.Durum.Text = msg),
+                    DurumYaz = msg => UI(() => ss.Durum.Text = "Paket: " + msg),
                     Yuzde = p => { }
                 };
-                UI(() => { Renk(ss.Durum, "aktif"); ss.Durum.Text = "Başlıyor..."; });
-                try
-                {
-                    ss.Uyg.Hazirla(k);
-                    ok++;
-                    Kaydet(b2, "ok", ss.Ad + " pakete eklendi");
-                    UI(() => { ss.Durum.Text = "✓ Pakette"; Renk(ss.Durum, "ok"); });
-                }
-                catch (Exception ex)
-                {
-                    Kaydet(b2, "hata", ss.Ad + " indirilemedi: " + ex.Message);
-                    UI(() => { ss.Durum.Text = "✗ Hata"; Renk(ss.Durum, "hata"); });
-                }
+                ss.Uyg.Hazirla(k);
+                PaketBilgi.TarihYaz(ss.Anahtar);
+                Ayar.Yaz("Mod_" + ss.Anahtar, "offline");
             }
+            catch (Exception ex) { hata = ex.Message; }
             try { Directory.Delete(tmp, true); } catch { }
-            if (ok > 0) PaketBilgi.TarihYaz();
-            int okk = ok, top = sira.Count;
             UI(() =>
             {
-                BolumDurum(b2, "✓ " + okk + "/" + top + " program pakette", okk == top ? "ok" : "hata");
-                pbIslem.Style = ProgressBarStyle.Continuous; pbIslem.Value = 100;
-                lblIslem.Text = "Paket hazır. FS2.exe ile Paket klasörünü birlikte zipleyip Drive'a yükle.";
-                Renk(lblIslem, "ok");
-                PaketGoster();
-                Kilitle(false);
-                foreach (var s in programlar) s.Kutu.Enabled = acik[1];
-                SetThreadExecutionState(0x80000000);
+                ss.Indiriliyor = false; indirme--;
+                ss.Mod.Enabled = !calisiyor; ss.Guncelle.Enabled = !calisiyor;
+                if (indirme == 0) { btnBaslat.Enabled = !calisiyor; SetThreadExecutionState(0x80000000); }
+                if (hata == null) { SatirGoster(ss); Kaydet(b2, "ok", ss.Ad + " paketi indirildi"); }
+                else
+                {
+                    SatirGoster(ss);
+                    ss.Durum.Text = "✗ Paket indirilemedi"; Renk(ss.Durum, "hata");
+                    Kaydet(b2, "hata", ss.Ad + " paketi indirilemedi: " + hata);
+                }
             });
         }) { IsBackground = true };
         th.Start();
@@ -1111,9 +1174,16 @@ class AnaForm : Form
         Color pasifYazi = koyu ? Color.FromArgb(95, 103, 117) : Color.FromArgb(155, 162, 175);
         btnBaslat.Zemin = btnBaslat.Enabled ? tema.Vurgu : pasifZemin;
         btnBaslat.Yazi = btnBaslat.Enabled ? Color.White : pasifYazi;
-        btnPaket.Zemin = btnPaket.Enabled ? (koyu ? Color.FromArgb(27, 38, 58) : Color.FromArgb(226, 235, 255)) : pasifZemin;
-        btnPaket.Yazi = btnPaket.Enabled ? (koyu ? Color.FromArgb(90, 150, 255) : tema.Vurgu) : pasifYazi;
-        btnBaslat.Invalidate(); btnPaket.Invalidate();
+        btnBaslat.Invalidate();
+        foreach (var s in programlar)
+        {
+            s.Guncelle.Zemin = koyu ? Color.FromArgb(27, 38, 58) : Color.FromArgb(226, 235, 255);
+            s.Guncelle.Yazi = s.Guncelle.Enabled ? (koyu ? Color.FromArgb(90, 150, 255) : tema.Vurgu) : pasifYazi;
+            s.Guncelle.Invalidate();
+            s.Mod.Zemin = pasifZemin; s.Mod.Soluk = tema.Soluk;
+            s.Mod.OnlineRenk = tema.Uyari; s.Mod.OfflineRenk = tema.Basari;
+            s.Mod.Invalidate();
+        }
     }
 
     void Ilerleme(int p)
@@ -1140,6 +1210,7 @@ class AnaForm : Form
         restartBekliyor = false;
         calisiyor = false;
         btnBaslat.Text = "Başlat"; btnBaslat.Enabled = false;
+        foreach (var s in programlar) { s.Mod.Enabled = true; s.Guncelle.Enabled = true; }
         lblIslem.Text = "Yeniden başlatma iptal edildi. Kurulum bitti; gerektiğinde elle yeniden başlatabilirsin.";
         SetThreadExecutionState(0x80000000);
     }
@@ -1159,6 +1230,7 @@ class AnaForm : Form
             else
             {
                 calisiyor = false;
+                foreach (var s in programlar) { s.Mod.Enabled = true; s.Guncelle.Enabled = true; }
                 lblIslem.Text = "✓ Tüm işlemler bitti. Yeniden başlatma gerekmedi.";
                 Renk(lblIslem, "ok");
                 btnBaslat.Enabled = false;
@@ -1212,7 +1284,6 @@ class AnaForm : Form
         }
         foreach (var s in programlar) { s.Kutu.BackColor = t.Kart; s.Durum.BackColor = t.Kart; Renk(s.Durum, s.Durum.Tag as string ?? "bekle"); }
         ButonRenkleri();
-        PaketGoster();
         ToggleGorsel();
         if (kaydet) Ayar.Yaz("Tema", t.Koyu ? "koyu" : "acik");
     }
@@ -1260,7 +1331,7 @@ class HakkindaForm : Form
         var ik = Logo.Ikon(); if (ik != null) Icon = ik;
         var pb = new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(80, 80), Location = new Point(130, 20) };
         var ad = new Label { Text = "FS2", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 108), Size = new Size(340, 28) };
-        var sur = new Label { Text = "Sürüm 2.2", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
+        var sur = new Label { Text = "Sürüm 2.3", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
         var haz = new Label { Text = "Hazırlayan: Önsel Özden", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 166), Size = new Size(340, 24) };
         var tamam = new YuvarlakButon { Text = "Tamam", DialogResult = DialogResult.OK, Size = new Size(100, 34), Location = new Point(120, 208), Zemin = t.Vurgu, Yazi = Color.White };
         AcceptButton = tamam; CancelButton = tamam;
@@ -1296,7 +1367,7 @@ class YuvarlakButon : Button
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Parent != null ? Parent.BackColor : BackColor);
+        g.Clear(Bolum.Arka(this));
         g.SmoothingMode = SmoothingMode.AntiAlias;
         Color z = Zemin;
         if (Enabled && basili) z = Ton(z, -18);
