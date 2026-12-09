@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("FS2")]
 [assembly: AssemblyCompany("Önsel Özden")]
 [assembly: AssemblyCopyright("Hazırlayan: Önsel Özden")]
-[assembly: AssemblyVersion("2.3.0.0")]
-[assembly: AssemblyFileVersion("2.3.0.0")]
+[assembly: AssemblyVersion("2.4.0.0")]
+[assembly: AssemblyFileVersion("2.4.0.0")]
 
 static class Program
 {
@@ -246,8 +246,64 @@ class Kurucu
     public string Al(string ad, Func<string> url)
     {
         string p = PaketYolu(ad);
-        if (p != null) { Paketten = true; DurumYaz("Paketten"); return p; }
+        if (p != null) { Paketten = true; return Yerel(p); }
         return Indir(url(), ad);
+    }
+
+    // NAS / ağ yolu mu
+    public static bool AgYolu(string yol)
+    {
+        try
+        {
+            if (yol.StartsWith(@"\\")) return true;
+            return new DriveInfo(Path.GetPathRoot(yol)).DriveType == DriveType.Network;
+        }
+        catch { return false; }
+    }
+
+    // Paketteki kurulum dosyasını önce bu bilgisayara kopyalar (NAS'tan doğrudan çalıştırmak sorun çıkarır:
+    // Windows Installer ağ paylaşımına erişemez, ağdan exe çalıştırma uyarısı vb.)
+    public string Yerel(string kaynak)
+    {
+        DurumYaz("Paketten kopyalanıyor...");
+        Directory.CreateDirectory(Klasor);
+        string hedef = Path.Combine(Klasor, Path.GetFileName(kaynak));
+        using (var oku = new FileStream(kaynak, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (var yaz = File.Create(hedef))
+        {
+            long toplam = oku.Length, alinan = 0; var buf = new byte[1 << 20]; int n, son = -1;
+            while ((n = oku.Read(buf, 0, buf.Length)) > 0)
+            {
+                yaz.Write(buf, 0, n); alinan += n;
+                int pct = toplam > 0 ? (int)(alinan * 100 / toplam) : 0;
+                if (pct != son) { son = pct; DurumYaz("Paketten kopyalanıyor %" + pct); }
+            }
+        }
+        return hedef;
+    }
+
+    public void KlasorKopyala(string kaynak, string hedef)
+    {
+        var dosyalar = Directory.GetFiles(kaynak, "*", SearchOption.AllDirectories);
+        long toplam = 0, alinan = 0;
+        foreach (var f in dosyalar) toplam += new FileInfo(f).Length;
+        var buf = new byte[1 << 20]; int son = -1;
+        foreach (var f in dosyalar)
+        {
+            string h = Path.Combine(hedef, f.Substring(kaynak.Length).TrimStart('\\'));
+            Directory.CreateDirectory(Path.GetDirectoryName(h));
+            using (var oku = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var yaz = File.Create(h))
+            {
+                int n;
+                while ((n = oku.Read(buf, 0, buf.Length)) > 0)
+                {
+                    yaz.Write(buf, 0, n); alinan += n;
+                    int pct = toplam > 0 ? (int)(alinan * 100 / toplam) : 0;
+                    if (pct != son) { son = pct; DurumYaz("Paketten kopyalanıyor %" + pct); }
+                }
+            }
+        }
     }
 
     public void PaketeIndir(string ad, string url)
@@ -429,6 +485,14 @@ class Office : Uygulama
         {
             k.Paketten = true;
             kaynak = PaketKlasoru(k);
+            if (Kurucu.AgYolu(kaynak))
+            {
+                // NAS'taki Office dosyalarını önce bu bilgisayara kopyala
+                string yerel = Path.Combine(k.Klasor, "OfficePaket");
+                try { if (Directory.Exists(yerel)) Directory.Delete(yerel, true); } catch { }
+                k.KlasorKopyala(kaynak, yerel);
+                kaynak = yerel;
+            }
             setup = Path.Combine(kaynak, "setup.exe");
             k.DurumYaz("Paketten kuruluyor (uzun sürer)...");
         }
@@ -506,8 +570,8 @@ class Java : Uygulama
     public override void Kur(Kurucu k)
     {
         string exe = k.PaketYolu(PaketAdi), msi = k.PaketYolu(MsiAdi);
-        if (exe != null) { k.Paketten = true; Kurulum(k, exe); return; }
-        if (msi != null) { k.Paketten = true; k.MsiKur(msi, MsiArg); return; }
+        if (exe != null) { k.Paketten = true; Kurulum(k, k.Yerel(exe)); return; }
+        if (msi != null) { k.Paketten = true; k.MsiKur(k.Yerel(msi), MsiArg); return; }
         try { Kurulum(k, k.Indir(Url(k), "java-setup.exe")); }
         catch
         {
@@ -769,6 +833,7 @@ class AnaForm : Form
     YuvarlakButon btnBaslat;
     YuvarlakButon[] tbtn = new YuvarlakButon[3];
     int indirme;   // süren paket indirmeleri
+    ToolTip ipucu = new ToolTip { AutoPopDelay = 30000 };
     bool[] acik = { true, true, true };
     ProgressBar pbIslem;
     List<Satir> programlar = new List<Satir>();
@@ -826,7 +891,7 @@ class AnaForm : Form
             s.Kutu = new CheckBox { Text = u.Ad, Location = new Point(14, ry), Size = new Size(180, 22), Checked = Varsayilan(u) };
             s.Mod = new Secici { Location = new Point(200, ry), Size = new Size(132, 22) };
             s.Mod.Istek += off => ModIstek(ss, off);
-            s.Durum = new Label { Text = "", Location = new Point(344, ry + 2), Size = new Size(250, 20), TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) };
+            s.Durum = new Label { Text = "", Location = new Point(344, ry + 2), Size = new Size(250, 20), TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), AutoEllipsis = true };
             s.Guncelle = new YuvarlakButon { Text = "Paketi güncelle", Location = new Point(598, ry - 1), Size = new Size(112, 24), Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Yaricap = 11, Visible = false };
             s.Guncelle.Click += delegate { PaketIndir(ss); };
             u.Kutu = s.Kutu; u.Durum = s.Durum;
@@ -1052,7 +1117,8 @@ class AnaForm : Form
         catch (Exception ex)
         {
             Kaydet(b2, "hata", ss.Ad + " kurulamadı: " + ex.Message);
-            UI(() => { ss.Durum.Text = "✗ Hata"; Renk(ss.Durum, "hata"); });
+            string m = ex.Message;
+            UI(() => { ss.Durum.Text = "✗ " + m; Renk(ss.Durum, "hata"); ipucu.SetToolTip(ss.Durum, m); });
             return false;
         }
     }
@@ -1335,7 +1401,7 @@ class HakkindaForm : Form
         var ik = Logo.Ikon(); if (ik != null) Icon = ik;
         var pb = new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(80, 80), Location = new Point(130, 20) };
         var ad = new Label { Text = "FS2", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 108), Size = new Size(340, 28) };
-        var sur = new Label { Text = "Sürüm 2.3", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
+        var sur = new Label { Text = "Sürüm 2.4", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
         var haz = new Label { Text = "Hazırlayan: Önsel Özden", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 166), Size = new Size(340, 24) };
         var tamam = new YuvarlakButon { Text = "Tamam", DialogResult = DialogResult.OK, Size = new Size(100, 34), Location = new Point(120, 208), Zemin = t.Vurgu, Yazi = Color.White };
         AcceptButton = tamam; CancelButton = tamam;

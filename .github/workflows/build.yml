@@ -33,5 +33,6 @@ jobs:
           gh release delete v2.1 --yes --cleanup-tag *> $null
           gh release delete v2.2 --yes --cleanup-tag *> $null
           gh release delete v2.3 --yes --cleanup-tag *> $null
-          gh release create v2.3 FS2.zip -t "FS2 v2.3" -n "FS2.zip'i indirip acin, FS2.exe'yi yonetici olarak calistirin. Her programin yanindaki Online/Offline ile paket indirilebilir."
+          gh release delete v2.4 --yes --cleanup-tag *> $null
+          gh release create v2.4 FS2.zip -t "FS2 v2.4" -n "FS2.zip'i indirip acin, FS2.exe'yi yonetici olarak calistirin. Her programin yanindaki Online/Offline ile paket indirilebilir."
           exit 0
