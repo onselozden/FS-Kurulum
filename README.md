@@ -1,4 +1,4 @@
-# FS2 (v2.6)
+# FS2 (v2.7)
 
 Format sonrası bir bilgisayarı tek tıkla kullanıma hazır hale getiren Windows programı. Sürücüleri, temel programları ve Windows güncellemelerini sırayla kurar; gereksiz yere yeniden başlatmaz — her şeyi kurar, yalnızca gerekiyorsa en sonda bir kez yeniden başlatır.
 
@@ -48,6 +48,7 @@ Aşamalar arasında yeniden başlatma yok. Sadece sürücü veya güncelleme yen
 - FS2 klasörünü (FS2.exe + Paket) USB'ye/NAS'a kopyalayıp her yerde kullanabilirsin. Exe kurulumlar NAS'tan/flaştan doğrudan çalışır; Chrome paketi exe olarak iner; sadece eski msi paketleri ve Office önce bilgisayara kopyalanır.
 
 ### Kurulan programlar
+- Chrome ile birlikte **uBlock Origin Lite** reklam engelleyici önerilir: Chrome ilk açılışta "Yeni eklenti eklendi" der, Etkinleştir'e basılır (zorunlu değil, kaldırılabilir).
 İnternetten son sürümleriyle, "ileri-ileri" olmadan sessizce kurulur:
 
 - **Google Chrome** — kurumsal MSI

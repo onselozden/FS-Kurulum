@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("FS2")]
 [assembly: AssemblyCompany("Önsel Özden")]
 [assembly: AssemblyCopyright("Hazırlayan: Önsel Özden")]
-[assembly: AssemblyVersion("2.6.0.0")]
-[assembly: AssemblyFileVersion("2.6.0.0")]
+[assembly: AssemblyVersion("2.7.0.0")]
+[assembly: AssemblyFileVersion("2.7.0.0")]
 
 static class Program
 {
@@ -409,9 +409,29 @@ class Chrome : Uygulama
 
     public override void Kurulum(Kurucu k, string dosya)
     {
-        if (dosya.EndsWith(".msi", StringComparison.OrdinalIgnoreCase)) { k.MsiKur(dosya, null); return; }
-        int kod = k.Calistir(dosya, "/silent /install");
-        if (kod != 0) throw new Exception("Kurulum hata kodu: " + kod);
+        if (dosya.EndsWith(".msi", StringComparison.OrdinalIgnoreCase)) k.MsiKur(dosya, null);
+        else
+        {
+            int kod = k.Calistir(dosya, "/silent /install");
+            if (kod != 0) throw new Exception("Kurulum hata kodu: " + kod);
+        }
+        ReklamEngelleyici();
+    }
+
+    // uBlock Origin Lite: Chrome ilk açılışta "Yeni eklenti eklendi" der, kullanıcı Etkinleştir'e basar (zorunlu değil)
+    const string UboLite = "ddkjiahejlhfcafbddmgiahcphecmpfh";
+    static void ReklamEngelleyici()
+    {
+        foreach (var gorunum in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+        {
+            try
+            {
+                using (var hk = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, gorunum))
+                using (var a = hk.CreateSubKey(@"SOFTWARE\Google\Chrome\Extensions\" + UboLite))
+                    a.SetValue("update_url", "https://clients2.google.com/service/update2/crx");
+            }
+            catch { }
+        }
     }
 
     public override bool Pakette(string paket) { return paket != null && (File.Exists(Path.Combine(paket, PaketAdi)) || File.Exists(Path.Combine(paket, MsiAdi))); }
@@ -1448,7 +1468,7 @@ class HakkindaForm : Form
         var ik = Logo.Ikon(); if (ik != null) Icon = ik;
         var pb = new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(80, 80), Location = new Point(130, 20) };
         var ad = new Label { Text = "FS2", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 108), Size = new Size(340, 28) };
-        var sur = new Label { Text = "Sürüm 2.6", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
+        var sur = new Label { Text = "Sürüm 2.7", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
         var haz = new Label { Text = "Hazırlayan: Önsel Özden", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 166), Size = new Size(340, 24) };
         var tamam = new YuvarlakButon { Text = "Tamam", DialogResult = DialogResult.OK, Size = new Size(100, 34), Location = new Point(120, 208), Zemin = t.Vurgu, Yazi = Color.White };
         AcceptButton = tamam; CancelButton = tamam;
