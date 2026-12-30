@@ -1,4 +1,4 @@
-# FS2 (v2.7)
+# FS2 (v2.8)
 
 Format sonrası bir bilgisayarı tek tıkla kullanıma hazır hale getiren Windows programı. Sürücüleri, temel programları ve Windows güncellemelerini sırayla kurar; gereksiz yere yeniden başlatmaz — her şeyi kurar, yalnızca gerekiyorsa en sonda bir kez yeniden başlatır.
 
@@ -99,3 +99,6 @@ mcs -target:winexe -codepage:utf8 -win32res:assets/app.res -resource:assets/logo
 ## Hazırlayan
 
 Önsel Özden
+
+## Güncelleme
+Program açılınca yeni sürüme kendisi bakar. Yeni sürüm varsa sağ üstte mavi **Güncelle** düğmesi çıkar; basınca indirir, kendini yeniler ve yeniden açılır.

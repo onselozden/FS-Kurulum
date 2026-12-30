@@ -16,26 +16,28 @@ jobs:
 
       - name: Exe derle
         run: |
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /win32icon:assets\logo.ico /win32manifest:assets\app.manifest /resource:assets\logo96.png,logo96.png /resource:assets\logo.ico,logo.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:FS2.exe src\FS2.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /win32icon:assets\logo.ico /win32manifest:assets\app.manifest /resource:assets\logo96.png,logo96.png /resource:assets\logo.ico,logo.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll /r:System.IO.Compression.dll /out:FS2.exe src\*.cs
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Compress-Archive -Path FS2.exe -DestinationPath FS2.zip -Force
+          $v = [Reflection.AssemblyName]::GetAssemblyName((Resolve-Path FS2.exe)).Version
+          $s = "$($v.Major).$($v.Minor)"; if ($v.Build -gt 0) { $s += ".$($v.Build)" }
+          [IO.File]::WriteAllText("$PWD\surum.txt", $s + "`n" + (Get-FileHash FS2.zip -Algorithm SHA256).Hash.ToLower() + "`n")
+          "SURUM=$s" >> $env:GITHUB_ENV
+
+      - name: Kendini guncelleme denemesi
+        run: ./test/guncelle.ps1 -Exe FS2.exe -Zip FS2.zip -Refs "System.Windows.Forms.dll,System.Drawing.dll,System.Core.dll,System.IO.Compression.dll"
 
       - uses: actions/upload-artifact@v4
         with:
           name: FS2
-          path: FS2.exe
+          path: FS2.zip
 
+      # Surum numarasi (AssemblyVersion) degismeden yeni yayin cikmaz; surum.txt programlarin guncelleme icin baktigi dosyadir
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete v2.0 --yes --cleanup-tag *> $null
-          gh release delete v2.1 --yes --cleanup-tag *> $null
-          gh release delete v2.2 --yes --cleanup-tag *> $null
-          gh release delete v2.3 --yes --cleanup-tag *> $null
-          gh release delete v2.4 --yes --cleanup-tag *> $null
-          gh release delete v2.5 --yes --cleanup-tag *> $null
-          gh release delete v2.6 --yes --cleanup-tag *> $null
-          gh release delete v2.7 --yes --cleanup-tag *> $null
-          gh release create v2.7 FS2.zip -t "FS2 v2.7" -n "FS2.zip'i indirip acin, FS2.exe'yi yonetici olarak calistirin. Her programin yanindaki Online/Offline ile paket indirilebilir."
-          exit 0
+          gh release view "v$env:SURUM" *> $null
+          if ($LASTEXITCODE -eq 0) { "v$env:SURUM zaten yayinda"; exit 0 }
+          gh release create "v$env:SURUM" FS2.zip surum.txt --latest -t "FS Kurulum (FS2) v$env:SURUM" -n "FS2.zip'i indirip acin, FS2.exe'yi yonetici olarak calistirin. Yeni surumu program kendisi bulur, sag ustteki Guncelle dugmesiyle guncellenir."
+          exit $LASTEXITCODE
