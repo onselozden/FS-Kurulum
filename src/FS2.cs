@@ -12,7 +12,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
-using System.Windows.Forms.VisualStyles;
+using CheckBoxState = System.Windows.Forms.VisualStyles.CheckBoxState;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("FS2")]
