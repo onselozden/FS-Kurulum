@@ -12,14 +12,15 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
+using System.Windows.Forms.VisualStyles;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("FS2")]
 [assembly: AssemblyProduct("FS2")]
 [assembly: AssemblyCompany("Önsel Özden")]
 [assembly: AssemblyCopyright("Hazırlayan: Önsel Özden")]
-[assembly: AssemblyVersion("2.8.0.0")]
-[assembly: AssemblyFileVersion("2.8.0.0")]
+[assembly: AssemblyVersion("2.9.0.0")]
+[assembly: AssemblyFileVersion("2.9.0.0")]
 
 static class Program
 {
@@ -753,6 +754,27 @@ class Satir
     public string Anahtar { get { return Uyg.GetType().Name; } }
 }
 
+// Windows, kilitli kutunun yazısını temaya bakmadan koyu griyle çizer; bu yüzden kutuyu kendimiz çizeriz
+class TemaKutu : CheckBox
+{
+    public Color KilitliYazi = Color.Gray;
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(BackColor);
+        bool uzerinde = Enabled && ClientRectangle.Contains(PointToClient(MousePosition));
+        var d = !Enabled ? (Checked ? CheckBoxState.CheckedDisabled : CheckBoxState.UncheckedDisabled)
+              : uzerinde ? (Checked ? CheckBoxState.CheckedHot : CheckBoxState.UncheckedHot)
+              : (Checked ? CheckBoxState.CheckedNormal : CheckBoxState.UncheckedNormal);
+        var k = CheckBoxRenderer.GetGlyphSize(g, d);
+        CheckBoxRenderer.DrawCheckBox(g, new Point(0, (Height - k.Height) / 2), d);
+        var yer = new Rectangle(k.Width + 2, 0, Width - k.Width - 2, Height);
+        TextRenderer.DrawText(g, Text, Font, yer, Enabled ? ForeColor : KilitliYazi, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, yer);
+    }
+}
+
 // Online | Offline seçici (yuvarlak, iki parçalı)
 class Secici : Control
 {
@@ -815,6 +837,8 @@ static class Rapor
 
 class Bolum : Panel
 {
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] static extern int SetWindowTheme(IntPtr h, string ad, string liste);
+
     public Label Baslik, Durum;
     public CheckBox Kutu;
     public ListView Liste;
@@ -840,8 +864,21 @@ class Bolum : Panel
             BorderStyle = BorderStyle.None, ShowItemToolTips = true, Font = new Font("Segoe UI", 8.5f)
         };
         Liste.Columns.Add("", 22);
-        Liste.Columns.Add("", Liste.Width - 26);
+        Liste.Columns.Add("", 100);
+        Liste.SizeChanged += delegate { SutunAyarla(); };
+        Liste.HandleCreated += delegate { ListeTema(); };
+        SutunAyarla();
         Controls.Add(Liste);
+    }
+
+    // Dikey kaydırma çubuğuna yer bırakılır; yoksa altta gereksiz yatay çubuk çıkar
+    void SutunAyarla() { Liste.Columns[1].Width = Math.Max(40, Liste.Width - Liste.Columns[0].Width - SystemInformation.VerticalScrollBarWidth - 4); }
+
+    // Kaydırma çubukları temaya uyar
+    public void ListeTema()
+    {
+        if (T == null || !Liste.IsHandleCreated) return;
+        try { SetWindowTheme(Liste.Handle, T.Koyu ? "DarkMode_Explorer" : "Explorer", null); } catch { }
     }
 
     public ListViewItem Satir(string isaret, string metin, Color renk)
@@ -957,7 +994,7 @@ class AnaForm : Form
         {
             var s = new Satir { Ad = u.Ad, Uyg = u };
             var ss = s;
-            s.Kutu = new CheckBox { Text = u.Ad, Location = new Point(14, ry), Size = new Size(180, 22), Checked = Varsayilan(u) };
+            s.Kutu = new TemaKutu { Text = u.Ad, Location = new Point(14, ry), Size = new Size(180, 22), Checked = Varsayilan(u) };
             s.Mod = new Secici { Location = new Point(200, ry), Size = new Size(132, 22) };
             s.Mod.Istek += off => ModIstek(ss, off);
             s.Durum = new Label { Text = "", Location = new Point(344, ry + 2), Size = new Size(250, 20), TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), AutoEllipsis = true };
@@ -1413,7 +1450,7 @@ class AnaForm : Form
             b.T = t; b.BackColor = t.Zemin; b.Baslik.ForeColor = t.Yazi;
             Renk(b.Durum, b.Durum.Tag as string ?? "bekle");
             foreach (Control c in b.Controls) if ("aciklama".Equals(c.Tag)) c.BackColor = t.Kart;
-            b.Liste.BackColor = t.Kart; b.Liste.ForeColor = t.Yazi;
+            b.Liste.BackColor = t.Kart; b.Liste.ForeColor = t.Yazi; b.ListeTema();
             foreach (ListViewItem it in b.Liste.Items)
             {
                 string tur = it.Tag as string;
@@ -1421,7 +1458,7 @@ class AnaForm : Form
             }
             b.Invalidate();
         }
-        foreach (var s in programlar) { s.Kutu.BackColor = t.Kart; s.Durum.BackColor = t.Kart; Renk(s.Durum, s.Durum.Tag as string ?? "bekle"); }
+        foreach (var s in programlar) { s.Kutu.BackColor = t.Kart; ((TemaKutu)s.Kutu).KilitliYazi = t.Soluk; s.Durum.BackColor = t.Kart; Renk(s.Durum, s.Durum.Tag as string ?? "bekle"); }
         ButonRenkleri();
         ToggleGorsel();
         if (kaydet) Ayar.Yaz("Tema", t.Koyu ? "koyu" : "acik");
@@ -1470,7 +1507,7 @@ class HakkindaForm : Form
         var ik = Logo.Ikon(); if (ik != null) Icon = ik;
         var pb = new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(80, 80), Location = new Point(130, 20) };
         var ad = new Label { Text = "FS2", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 108), Size = new Size(340, 28) };
-        var sur = new Label { Text = "Sürüm 2.8", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
+        var sur = new Label { Text = "Sürüm 2.9", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
         var haz = new Label { Text = "Hazırlayan: Önsel Özden", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 166), Size = new Size(340, 24) };
         var tamam = new YuvarlakButon { Text = "Tamam", DialogResult = DialogResult.OK, Size = new Size(100, 34), Location = new Point(120, 208), Zemin = t.Vurgu, Yazi = Color.White };
         AcceptButton = tamam; CancelButton = tamam;

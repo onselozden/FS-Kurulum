@@ -27,13 +27,24 @@ jobs:
       - name: Kendini guncelleme denemesi
         run: ./test/guncelle.ps1 -Exe FS2.exe -Zip FS2.zip -Refs "System.Windows.Forms.dll,System.Drawing.dll,System.Core.dll,System.IO.Compression.dll"
 
+      - name: Görünüm denemesi
+        shell: powershell
+        run: ./test/gorunum.ps1 -Exe FS2.exe
+
       - uses: actions/upload-artifact@v4
         with:
           name: FS2
           path: FS2.zip
 
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gorunum
+          path: gorunum-*.png
+
       # Surum numarasi (AssemblyVersion) degismeden yeni yayin cikmaz; surum.txt programlarin guncelleme icin baktigi dosyadir
       - name: Release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
